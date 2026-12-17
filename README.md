@@ -1,5 +1,7 @@
 # Smart Parking
 
+> **Archived (v1).** This branch is my capstone project. The app code is from January to February 2025 (last code commit [`9164c3c`](https://github.com/mrindengan/smart-parking/commit/9164c3c), 19 Feb 2025); this README was added on 25 Feb 2026, and the tag [`v1.0-capstone`](https://github.com/mrindengan/smart-parking/tree/v1.0-capstone) marks that state. The Firebase database is now locked, so the app no longer works as it is. v2, a redesign, continues on the [`main`](https://github.com/mrindengan/smart-parking/tree/main) branch.
+
 A comprehensive Flutter application for reserving and managing parking spaces in real-time. Smart Parking enables users to search for available parking slots, make reservations, and check in using QR codes, while administrators can manage parking facilities and reservations.
 
 ## Features
@@ -48,8 +50,8 @@ A comprehensive Flutter application for reserving and managing parking spaces in
 
 1. **Clone the repository**
    ```bash
-   git clone https://github.com/yourusername/smartparking.git
-   cd smartparking
+   git clone -b v1 https://github.com/mrindengan/smart-parking.git
+   cd smart-parking
    ```
 
 2. **Get Flutter dependencies**
@@ -208,7 +210,31 @@ For detailed contribution guidelines, please refer to the main project repositor
 
 ## License
 
-This project is private and not publicly licensed. For licensing questions, please contact the project maintainers.
+This archived v1 is released under the MIT License (since December 2026):
+
+```text
+MIT License
+
+Copyright (c) 2025-2026 Matthew Rindengan
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```
 
 ## Maintainers
 
@@ -216,6 +242,6 @@ Matt - Project Lead and Developer
 
 ---
 
-**Last Updated**: February 2026  
-**Current Version**: 1.0.0  
-**Platform Support**: Android, iOS, Web, Windows, macOS, Linux 
+**Last Updated**: December 2026 (archive notice, licence, clone URL)
+**Current Version**: 1.0.0
+**Platform Support**: Android only (Firebase is configured for Android only)
