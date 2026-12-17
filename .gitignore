@@ -43,3 +43,10 @@ app.*.map.json
 /android/app/debug
 /android/app/profile
 /android/app/release
+
+# Secrets and signing keys: never commit (added Dec 2026)
+.env*
+*.key
+*.jks
+*.keystore
+key.properties
