@@ -1,0 +1,104 @@
+{
+  "model": "sonnet",
+  "env": {
+    "CLAUDE_CODE_USE_POWERSHELL_TOOL": "0",
+    "CLAUDE_CODE_FORK_SUBAGENT": "0",
+    "CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH": "1"
+  },
+  "permissions": {
+    "defaultMode": "default",
+    "disableBypassPermissionsMode": "disable",
+    "allow": [
+      "Bash(uv sync --locked)",
+      "Bash(uv run python -m pytest *)",
+      "Bash(uv run ruff check *)",
+      "Bash(uv run ruff format *)",
+      "Bash(uv run python -m pyright *)",
+      "Bash(docker compose up *)",
+      "Bash(docker compose ps *)",
+      "Bash(docker compose logs *)",
+      "Bash(git status *)",
+      "Bash(git diff *)",
+      "Bash(git log *)",
+      "Bash(git show *)",
+      "Bash(gh pr view *)",
+      "Bash(gh pr checks *)",
+      "Bash(bash .claude/hooks/test-guard.sh --all)"
+    ],
+    "ask": [
+      "Edit(./backend/app/db/migrations/versions/**)",
+      "Edit(./firmware/platformio.ini)",
+      "Edit(./firmware/src/pins.h)",
+      "Edit(./.github/workflows/**)",
+      "Edit(./docker-compose.yml)",
+      "Edit(./backend/pyproject.toml)",
+      "Bash(uv add *)",
+      "Bash(uv remove *)",
+      "Bash(uv pip *)",
+      "Bash(uvx *)",
+      "Bash(npx *)",
+      "Bash(npm install *)",
+      "Bash(docker compose down *)",
+      "Bash(docker compose exec *)",
+      "Edit(./.claude/hooks/**)",
+      "Edit(./.claude/settings.json)",
+      "Edit(./.mcp.json)",
+      "Bash(claude mcp *)",
+      "Bash(claude plugin *)"
+    ],
+    "deny": [
+      "Edit(./docs/decisions/**)",
+      "Read(.env)",
+      "Read(.env.*)",
+      "Read(!.env.example)",
+      "Bash(git push *)",
+      "Bash(git commit *)",
+      "Bash(git add *)",
+      "Bash(git reset *)",
+      "Bash(git clean *)",
+      "Bash(git checkout *)",
+      "Bash(git restore *)",
+      "Bash(git rebase *)",
+      "Bash(git merge *)",
+      "Bash(gh pr create *)",
+      "Bash(gh pr merge *)",
+      "Bash(gh repo *)",
+      "Bash(gh api *)",
+      "Bash(rm -rf *)",
+      "Agent(general-purpose)"
+    ]
+  },
+  "disableAgentView": true,
+  "autoContinueAtUsageLimit": false,
+  "disableClaudeAiConnectors": true,
+  "enableArtifact": false,
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Bash|PowerShell|Monitor",
+        "hooks": [
+          {
+            "type": "command",
+            "shell": "bash",
+            "command": "bash \"$CLAUDE_PROJECT_DIR/.claude/hooks/block-git.sh\"",
+            "timeout": 10,
+            "onFailure": "block"
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "Edit|Write",
+        "hooks": [
+          {
+            "type": "command",
+            "shell": "bash",
+            "command": "bash \"$CLAUDE_PROJECT_DIR/.claude/hooks/after-edit.sh\"",
+            "timeout": 60
+          }
+        ]
+      }
+    ]
+  }
+}
