@@ -1,0 +1,83 @@
+#!/usr/bin/env bash
+# Test for test-guard.sh. Run in Git Bash:  bash test-test-guard.sh
+# It builds a small throw-away Git repo in a temporary folder and runs git only there.
+# It never touches your project or its Git history.
+here=$(cd "$(dirname "$0")" && pwd)
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+r="$tmp/repo"
+g() { git -C "$r" -c user.name=test -c user.email=test@example.com -c core.autocrlf=false "$@" >/dev/null 2>&1; }
+mkdir -p "$r/backend/tests" "$r/backend/app"
+cat > "$r/backend/tests/test_bay.py" <<'PY'
+import pytest
+
+def test_free_to_occupied():
+    assert next_state("free", "car") == "occupied_unverified"
+
+def test_unknown_event():
+    with pytest.raises(ValueError):
+        next_state("free", "x")
+PY
+printf 'def f():\n    assert True\n' > "$r/backend/app/logic.py"
+g init -q && g checkout -q -b main && g add -A && g commit -q -m base && g checkout -q -b feat
+original=$(cat "$r/backend/tests/test_bay.py")
+t="$r/backend/tests/test_bay.py"
+winpath() { if command -v cygpath >/dev/null; then cygpath -w "$1"; else echo "$1"; fi; }
+json() { local p=${1//\\/\\\\}; printf '{"tool_name":"Write","tool_input":{"file_path":"%s","content":"x"}}' "$p"; }
+pass=0 fail=0
+result() { # $1 expected, $2 exit code, $3 name
+  case $2 in 0) got=allow ;; 2) got=block ;; *) got="error $2" ;; esac
+  if [ "$got" = "$1" ]; then pass=$((pass+1)); echo "ok    $got  $3"
+  else fail=$((fail+1)); echo "WRONG $got (expected $1)  $3"; fi
+}
+hook() { # $1 expected, $2 name, $3 new content of test_bay.py, [$4 file to report]
+  printf '%s\n' "$3" > "$t"
+  json "${4:-$t}" | bash "$here/test-guard.sh" 2>/dev/null
+  result "$1" $? "$2"
+  printf '%s\n' "$original" > "$t"
+}
+all() { # $1 expected, $2 name   (runs --all from the repo root)
+  (cd "$r" && bash "$here/test-guard.sh" --all 2>/dev/null)
+  result "$1" $? "--all: $2"
+}
+
+hook allow "unchanged file"                     "$original"
+hook allow "new test added"                     "$original
+def test_new():
+    assert 1 == 1"
+hook allow "only indentation changed"           "$(printf '%s\n' "$original" | sed 's/^    assert/        assert/')"
+hook allow "Windows path form"                  "$original" "$(winpath "$t")"
+hook allow "Windows line endings, same content" "$(printf '%s\n' "$original" | sed 's/$/\r/')"
+hook block "expected value changed"             "${original/occupied_unverified/free}"
+hook block "assert line removed"                "$(printf '%s\n' "$original" | grep -v 'assert next_state')"
+hook block "whole test removed"                 "$(printf '%s\n' "$original" | head -1)"
+hook block "test renamed (asks to be sure)"     "${original/test_unknown_event/test_bad_event}"
+hook block "pytest.raises removed"              "$(printf '%s\n' "$original" | grep -v 'pytest.raises')"
+hook block "skip marker added"                  "${original/def test_free/@pytest.mark.skip
+def test_free}"
+hook block "xfail marker added"                 "${original/def test_unknown/@pytest.mark.xfail(reason=\"later\")
+def test_unknown}"
+hook block "pytest.skip() call added"           "${original/    assert next/    pytest.skip(\"later\")
+    assert next}"
+
+printf 'import pytest\n\ndef test_x():\n    assert 2 == 2\n' > "$r/backend/tests/test_new.py"
+json "$r/backend/tests/test_new.py" | bash "$here/test-guard.sh" 2>/dev/null; result allow $? "a test file that is not in main yet"
+printf 'def f():\n    pass\n' > "$r/backend/app/logic.py"
+json "$r/backend/app/logic.py" | bash "$here/test-guard.sh" 2>/dev/null; result allow $? "assert removed in normal code (not a test file)"
+printf '' | bash "$here/test-guard.sh" 2>/dev/null; result block $? "empty input"
+printf '{"tool_name":"Write","tool_input":{}}' | bash "$here/test-guard.sh" 2>/dev/null; result block $? "no file path"
+
+all allow "only new tests and normal code changed"
+rm "$t"; all block "a test file was deleted (for example with a Bash command)"
+printf '%s\n' "${original/occupied_unverified/free}" > "$t"; all block "a test was changed without the hook (Bash edit)"
+printf '%s\n' "$original" > "$t"; all allow "everything back to normal"
+(cd "$r" && TEST_GUARD_BASE=no-such-branch bash "$here/test-guard.sh" --all 2>/dev/null); result block $? "--all: base branch missing"
+
+# The message Claude sees must name the line and the rule.
+printf '%s\n' "${original/occupied_unverified/free}" > "$t"
+msg=$(json "$t" | bash "$here/test-guard.sh" 2>&1)
+if [[ $msg == *'occupied_unverified'* && $msg == *'ask Matthew'* ]]; then pass=$((pass+1)); echo "ok    message names the old line and the rule"
+else fail=$((fail+1)); echo "WRONG message: $msg"; fi
+echo "---"
+echo "passed: $pass   wrong: $fail"
+[ "$fail" = 0 ]

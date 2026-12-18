@@ -1,0 +1,944 @@
+openapi: 3.1.0
+info:
+  title: Smart Parking v2 API
+  version: 1.0.0-draft.1
+  description: |
+    REST contract between the Flutter driver app / operator console and the FastAPI backend.
+    Source of truth for the generated Dart client. See docs/interfaces.md for MQTT and WebSocket.
+    Draft 0.1 — 15 Nov 2026. FastAPI's generated spec must match this file (CI diff).
+servers:
+  - url: https://api.example.invalid/v1
+    description: placeholder; real host set at tooling setup
+security:
+  - bearerAuth: []
+tags:
+  - { name: system }
+  - { name: me }
+  - { name: vehicles }
+  - { name: bays }
+  - { name: reservations }
+  - { name: check-ins }
+  - { name: operator }
+  - { name: devices }
+  - { name: staff }
+  - { name: admin }
+
+paths:
+  /healthz:
+    get:
+      tags: [system]
+      security: []
+      summary: Liveness and dependency health
+      responses:
+        "200":
+          description: Healthy or degraded
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Health" }
+
+  /me:
+    get:
+      tags: [me]
+      summary: Current user profile and operator roles
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/Me" } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+    patch:
+      tags: [me]
+      summary: Change own settings
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                display_name: { type: string }
+                move_preference: { $ref: "#/components/schemas/MovePreference" }
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/Me" } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+    delete:
+      tags: [me]
+      summary: Self-service account deletion (FR-ACC-05)
+      responses:
+        "202": { description: Deletion scheduled; personal data purged within 30 days }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+
+  /me/push-tokens/{token}:
+    parameters:
+      - { name: token, in: path, required: true, schema: { type: string, maxLength: 512 } }
+    put:
+      tags: [me]
+      summary: Register this phone for push messages (ADR-012)
+      responses:
+        "204": { description: Registered }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+    delete:
+      tags: [me]
+      summary: Stop push messages to this phone
+      responses:
+        "204": { description: Removed }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+
+  /vehicles:
+    get:
+      tags: [vehicles]
+      summary: List own vehicles
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/Vehicle" }
+    post:
+      tags: [vehicles]
+      summary: Add a vehicle
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/VehicleCreate" }
+      responses:
+        "201": { description: Created, content: { application/json: { schema: { $ref: "#/components/schemas/Vehicle" } } } }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/Unprocessable" }
+
+  /vehicles/{id}:
+    parameters: [{ $ref: "#/components/parameters/Id" }]
+    patch:
+      tags: [vehicles]
+      summary: Edit a vehicle
+      requestBody:
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/VehicleUpdate" }
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/Vehicle" } } } }
+        "404": { $ref: "#/components/responses/NotFound" }
+    delete:
+      tags: [vehicles]
+      summary: Remove a vehicle (soft delete)
+      responses:
+        "204": { description: Removed }
+        "409": { $ref: "#/components/responses/Conflict" }
+
+  /lots/{lot}/bays:
+    parameters: [{ $ref: "#/components/parameters/Lot" }]
+    get:
+      tags: [bays]
+      summary: Bays of a lot with current state
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/BayState" }
+    post:
+      tags: [operator]
+      summary: Create a bay (owner)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/BayCreate" }
+      responses:
+        "201": { description: Created, content: { application/json: { schema: { $ref: "#/components/schemas/Bay" } } } }
+        "403": { $ref: "#/components/responses/Forbidden" }
+
+  /bays/{id}:
+    parameters: [{ $ref: "#/components/parameters/Id" }]
+    patch:
+      tags: [operator]
+      summary: Edit a bay (owner)
+      requestBody:
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/BayUpdate" }
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/Bay" } } } }
+        "403": { $ref: "#/components/responses/Forbidden" }
+
+  /bays/{id}/override:
+    parameters: [{ $ref: "#/components/parameters/Id" }]
+    post:
+      tags: [operator]
+      summary: Manual state override (staff) — audit logged, source=manual
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/Override" }
+      responses:
+        "200": { description: New state, content: { application/json: { schema: { $ref: "#/components/schemas/BayState" } } } }
+        "403": { $ref: "#/components/responses/Forbidden" }
+
+  /bays/{id}/reports:
+    parameters: [{ $ref: "#/components/parameters/Id" }]
+    post:
+      tags: [bays]
+      summary: Driver reports a problem with a bay (FR-OPS-13)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [kind]
+              properties:
+                kind: { type: string, enum: [someone_in_my_spot, sensor_wrong, indicator_wrong, other] }
+                note: { type: string, maxLength: 280 }
+      responses:
+        "202": { description: Report queued for operators }
+
+  /reservations:
+    get:
+      tags: [reservations]
+      summary: Own reservations
+      parameters:
+        - { name: status, in: query, schema: { $ref: "#/components/schemas/ReservationStatus" } }
+        - { $ref: "#/components/parameters/Cursor" }
+        - { $ref: "#/components/parameters/Limit" }
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ReservationPage" }
+    post:
+      tags: [reservations]
+      summary: Create a reservation (FR-RES-02)
+      parameters: [{ $ref: "#/components/parameters/IdempotencyKey" }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ReservationCreate" }
+      responses:
+        "201": { description: Created, content: { application/json: { schema: { $ref: "#/components/schemas/Reservation" } } } }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/Unprocessable" }
+
+  /reservations/{id}:
+    parameters: [{ $ref: "#/components/parameters/Id" }]
+    get:
+      tags: [reservations]
+      summary: One reservation (owner of it, or staff of its lot)
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/Reservation" } } } }
+        "404": { $ref: "#/components/responses/NotFound" }
+    patch:
+      tags: [reservations]
+      summary: Cancel or extend own reservation
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [action]
+              properties:
+                action: { type: string, enum: [cancel, extend] }
+                ends_at: { type: string, format: date-time, description: required for extend }
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/Reservation" } } } }
+        "409": { $ref: "#/components/responses/Conflict" }
+
+  /reservations/{id}/staff-action:
+    parameters: [{ $ref: "#/components/parameters/Id" }]
+    post:
+      tags: [operator]
+      summary: Staff cancel / extend / reassign / check-in on behalf (FR-OPS-05/06)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [action, reason]
+              properties:
+                action: { type: string, enum: [cancel, extend, reassign, check_in] }
+                bay_id: { type: string, format: uuid, description: for reassign }
+                ends_at: { type: string, format: date-time, description: for extend }
+                reason: { type: string, maxLength: 280 }
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/Reservation" } } } }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "409": { $ref: "#/components/responses/Conflict" }
+
+  /lots/{lot}/reservations:
+    parameters: [{ $ref: "#/components/parameters/Lot" }]
+    get:
+      tags: [operator]
+      summary: Lot-wide reservation list (staff)
+      parameters:
+        - { name: from, in: query, schema: { type: string, format: date-time } }
+        - { name: to, in: query, schema: { type: string, format: date-time } }
+        - { name: status, in: query, schema: { $ref: "#/components/schemas/ReservationStatus" } }
+        - { $ref: "#/components/parameters/Cursor" }
+        - { $ref: "#/components/parameters/Limit" }
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/ReservationPage" } } } }
+        "403": { $ref: "#/components/responses/Forbidden" }
+
+  /check-ins:
+    post:
+      tags: [check-ins]
+      summary: QR / app check-in or check-out (FR-CHK-01…05)
+      parameters: [{ $ref: "#/components/parameters/IdempotencyKey" }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CheckInCreate" }
+      responses:
+        "201": { description: Recorded, content: { application/json: { schema: { $ref: "#/components/schemas/CheckIn" } } } }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/Unprocessable" }
+
+  /lots:
+    get:
+      tags: [operator]
+      summary: Lots of the caller's tenants
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { type: array, items: { $ref: "#/components/schemas/Lot" } } } } }
+    post:
+      tags: [operator]
+      summary: Create a lot (owner)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/LotCreate" }
+      responses:
+        "201": { description: Created, content: { application/json: { schema: { $ref: "#/components/schemas/Lot" } } } }
+
+  /lots/{lot}:
+    parameters: [{ $ref: "#/components/parameters/Lot" }]
+    patch:
+      tags: [operator]
+      summary: Edit a lot (owner)
+      requestBody:
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/LotCreate" }
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/Lot" } } } }
+
+  /devices:
+    get:
+      tags: [devices]
+      summary: Devices of the caller's tenants (staff)
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { type: array, items: { $ref: "#/components/schemas/Device" } } } } }
+    post:
+      tags: [devices]
+      summary: Provision a device (owner) — secret returned once
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/DeviceCreate" }
+      responses:
+        "201": { description: Created, content: { application/json: { schema: { $ref: "#/components/schemas/DeviceWithSecret" } } } }
+
+  /devices/{id}:
+    parameters: [{ $ref: "#/components/parameters/Id" }]
+    patch:
+      tags: [devices]
+      summary: Edit device (name, role, lot) (owner)
+      requestBody:
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/DeviceCreate" }
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/Device" } } } }
+
+  /devices/{id}/rotate-secret:
+    parameters: [{ $ref: "#/components/parameters/Id" }]
+    post:
+      tags: [devices]
+      summary: Issue a new secret; old one invalid immediately (owner)
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/DeviceWithSecret" } } } }
+
+  /devices/{id}/bays:
+    parameters: [{ $ref: "#/components/parameters/Id" }]
+    put:
+      tags: [devices]
+      summary: Replace the channel → bay map (owner)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: array
+              items: { $ref: "#/components/schemas/DeviceBay" }
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/Device" } } } }
+        "422": { $ref: "#/components/responses/Unprocessable" }
+
+  /devices/{id}/commands:
+    parameters: [{ $ref: "#/components/parameters/Id" }]
+    post:
+      tags: [devices]
+      summary: Send identify / reboot / set_config / ota (staff)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [cmd]
+              properties:
+                cmd: { type: string, enum: [identify, reboot, set_config, ota] }
+                args: { type: object, additionalProperties: true }
+      responses:
+        "202": { description: Queued; result arrives on the device status topic }
+
+  /invites:
+    get:
+      tags: [staff]
+      summary: Pending invites (owner)
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { type: array, items: { $ref: "#/components/schemas/Invite" } } } } }
+    post:
+      tags: [staff]
+      summary: Invite staff by email (owner)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, role]
+              properties:
+                email: { type: string, format: email }
+                role: { type: string, enum: [staff, owner] }
+      responses:
+        "201": { description: Created, content: { application/json: { schema: { $ref: "#/components/schemas/Invite" } } } }
+
+  /invites/{id}:
+    parameters: [{ $ref: "#/components/parameters/Id" }]
+    delete:
+      tags: [staff]
+      summary: Revoke an invite (owner)
+      responses:
+        "204": { description: Revoked }
+
+  /invites/accept:
+    post:
+      tags: [staff]
+      summary: Accept an invite with its one-time token (signed-in user)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [token]
+              properties:
+                token: { type: string }
+      responses:
+        "200": { description: Operator role created, content: { application/json: { schema: { $ref: "#/components/schemas/OperatorRole" } } } }
+        "410": { description: Invite expired or used, content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problem" } } } }
+
+  /operators/{user_id}:
+    parameters:
+      - { name: user_id, in: path, required: true, schema: { type: string } }
+    delete:
+      tags: [staff]
+      summary: Remove staff from the tenant (owner)
+      responses:
+        "204": { description: Removed; next request from that user is 403 }
+
+  /audit:
+    get:
+      tags: [operator]
+      summary: Audit log (owner)
+      parameters:
+        - { name: from, in: query, schema: { type: string, format: date-time } }
+        - { name: to, in: query, schema: { type: string, format: date-time } }
+        - { name: actor, in: query, schema: { type: string } }
+        - { $ref: "#/components/parameters/Cursor" }
+        - { $ref: "#/components/parameters/Limit" }
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items: { type: array, items: { $ref: "#/components/schemas/AuditEntry" } }
+                  next_cursor: { type: [string, "null"] }
+
+  /stats/occupancy:
+    get:
+      tags: [operator]
+      summary: Occupancy aggregates (staff)
+      parameters:
+        - { name: lot, in: query, required: true, schema: { type: string, format: uuid } }
+        - { name: from, in: query, required: true, schema: { type: string, format: date-time } }
+        - { name: to, in: query, required: true, schema: { type: string, format: date-time } }
+        - { name: bucket, in: query, schema: { type: string, enum: [hour, day], default: hour } }
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [bucket, points]
+                properties:
+                  bucket: { type: string }
+                  points:
+                    type: array
+                    items:
+                      type: object
+                      required: [at, occupied_avg, bays_active, missed, unverified]
+                      properties:
+                        at: { type: string, format: date-time }
+                        occupied_avg: { type: number, description: average occupied bays in the bucket }
+                        bays_active: { type: integer }
+                        missed: { type: integer }
+                        unverified: { type: integer }
+
+  /tenant/settings:
+    get:
+      tags: [operator]
+      summary: Tenant settings (owner)
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/TenantSettings" } } } }
+    patch:
+      tags: [operator]
+      summary: Change tenant settings (owner)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/TenantSettings" }
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/TenantSettings" } } } }
+        "422": { $ref: "#/components/responses/Unprocessable" }
+
+  /tenants:
+    post:
+      tags: [admin]
+      summary: Create a tenant and its first owner (platform admin)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name, owner_email]
+              properties:
+                name: { type: string }
+                owner_email: { type: string, format: email }
+      responses:
+        "201": { description: Created }
+        "403": { $ref: "#/components/responses/Forbidden" }
+
+  /notifications:
+    get:
+      tags: [me]
+      summary: Own notifications
+      parameters:
+        - { $ref: "#/components/parameters/Cursor" }
+        - { $ref: "#/components/parameters/Limit" }
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items: { type: array, items: { $ref: "#/components/schemas/Notification" } }
+                  next_cursor: { type: [string, "null"] }
+
+  /notifications/{id}/read:
+    parameters: [{ $ref: "#/components/parameters/Id" }]
+    post:
+      tags: [me]
+      summary: Mark as read
+      responses:
+        "204": { description: OK }
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: Supabase Auth access token
+
+  parameters:
+    Id:
+      name: id
+      in: path
+      required: true
+      schema: { type: string }
+    Lot:
+      name: lot
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+    Cursor:
+      name: cursor
+      in: query
+      schema: { type: string }
+    Limit:
+      name: limit
+      in: query
+      schema: { type: integer, minimum: 1, maximum: 200, default: 50 }
+    IdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: false
+      description: Random UUID per client attempt; server replays the first response for 24 h
+      schema: { type: string, format: uuid }
+
+  responses:
+    Unauthorized:
+      description: Missing, expired or invalid token
+      content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problem" } } }
+    Forbidden:
+      description: Role insufficient
+      content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problem" } } }
+    NotFound:
+      description: No such resource in the caller's scope
+      content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problem" } } }
+    Conflict:
+      description: Conflicts with current state (see code)
+      content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problem" } } }
+    Unprocessable:
+      description: Well-formed but breaks a rule (see code and errors)
+      content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problem" } } }
+
+  schemas:
+    Problem:
+      type: object
+      description: RFC 9457 problem details plus a stable machine code
+      required: [type, title, status, code]
+      properties:
+        type: { type: string, format: uri, example: "https://smart-parking.dev/errors/bay_overlap" }
+        title: { type: string }
+        status: { type: integer }
+        detail: { type: string }
+        instance: { type: string }
+        code:
+          type: string
+          enum:
+            - validation_error
+            - unauthorized
+            - forbidden
+            - not_found
+            - plate_taken
+            - vehicle_has_active_reservation
+            - bay_inactive
+            - bay_overlap
+            - not_on_time_block
+            - bay_blocked_now
+            - bay_not_seen_empty
+            - vehicle_busy
+            - too_many_upcoming
+            - window_too_short
+            - window_too_long
+            - too_far_ahead
+            - cannot_cancel_after_grace
+            - extend_blocked_by_next
+            - outside_check_in_window
+            - wrong_bay
+            - already_checked_in
+            - channel_in_use
+            - invite_expired
+            - invite_used
+            - settings_out_of_range
+            - rate_limited
+            - dependency_unavailable
+        errors:
+          type: array
+          items:
+            type: object
+            required: [field, message]
+            properties:
+              field: { type: string }
+              message: { type: string }
+
+    Health:
+      type: object
+      required: [status, db, broker, last_event_age_s]
+      properties:
+        status: { type: string, enum: [ok, degraded, down] }
+        db: { type: boolean }
+        broker: { type: boolean }
+        last_event_age_s: { type: [integer, "null"] }
+        version: { type: string }
+
+    Me:
+      type: object
+      required: [id, email, operator_roles]
+      properties:
+        id: { type: string }
+        email: { type: string, format: email }
+        display_name: { type: string }
+        is_platform_admin: { type: boolean }
+        move_preference: { $ref: "#/components/schemas/MovePreference" }
+        operator_roles:
+          type: array
+          items: { $ref: "#/components/schemas/OperatorRole" }
+
+    MovePreference:
+      type: string
+      enum: [access_point, floor, distance]
+      default: access_point
+      description: what matters most if we must move the driver (ADR-012)
+
+    OperatorRole:
+      type: object
+      required: [tenant_id, tenant_name, role]
+      properties:
+        tenant_id: { type: string, format: uuid }
+        tenant_name: { type: string }
+        role: { type: string, enum: [owner, staff] }
+
+    VehicleCreate:
+      type: object
+      required: [plate, kind]
+      properties:
+        plate: { type: string, maxLength: 12, description: as typed; server normalises }
+        kind: { type: string, enum: [car, motorcycle] }
+        colour: { type: string, maxLength: 24 }
+    VehicleUpdate:
+      type: object
+      properties:
+        kind: { type: string, enum: [car, motorcycle] }
+        colour: { type: string, maxLength: 24 }
+    Vehicle:
+      allOf:
+        - $ref: "#/components/schemas/VehicleCreate"
+        - type: object
+          required: [id, plate_display, created_at]
+          properties:
+            id: { type: string, format: uuid }
+            plate_display: { type: string, description: original spelling }
+            created_at: { type: string, format: date-time }
+
+    BayStateEnum:
+      type: string
+      enum: [free, reserved_empty, occupied_verified, occupied_unverified, wrong_bay, unknown]
+    BayCreate:
+      type: object
+      required: [label, kind]
+      properties:
+        label: { type: string, maxLength: 8 }
+        kind: { type: string, enum: [car, motorcycle, disabled] }
+        floor: { type: string, maxLength: 16 }
+        access_point: { type: string, maxLength: 40, description: nearest lift, stairs or entrance }
+        position: { type: object, properties: { x: { type: number }, y: { type: number } } }
+        is_active: { type: boolean, default: true }
+    BayUpdate:
+      type: object
+      properties:
+        label: { type: string, maxLength: 8 }
+        kind: { type: string, enum: [car, motorcycle, disabled] }
+        floor: { type: string, maxLength: 16 }
+        access_point: { type: string, maxLength: 40, description: nearest lift, stairs or entrance }
+        position: { type: object, properties: { x: { type: number }, y: { type: number } } }
+        is_active: { type: boolean }
+    Bay:
+      allOf:
+        - $ref: "#/components/schemas/BayCreate"
+        - type: object
+          required: [id, lot_id]
+          properties:
+            id: { type: string, format: uuid }
+            lot_id: { type: string, format: uuid }
+    BayState:
+      type: object
+      required: [bay_id, lot_id, label, kind, state, occupied, overstay, since, source, sv]
+      properties:
+        bay_id: { type: string, format: uuid }
+        lot_id: { type: string, format: uuid }
+        label: { type: string }
+        kind: { type: string, enum: [car, motorcycle, disabled] }
+        state: { $ref: "#/components/schemas/BayStateEnum" }
+        occupied: { type: boolean }
+        overstay: { type: boolean, description: the booked car is still here after its booking plus overstay grace (ADR-012) }
+        reservation_id: { type: [string, "null"], format: uuid }
+        since: { type: string, format: date-time }
+        source: { type: string, enum: [sensor, camera, manual, reservation] }
+        confidence: { type: number, minimum: 0, maximum: 1 }
+        sv: { type: integer, description: state version; increments on every change }
+    Override:
+      type: object
+      required: [state, reason]
+      properties:
+        state: { $ref: "#/components/schemas/BayStateEnum" }
+        reason: { type: string, maxLength: 280 }
+        expires_in_s: { type: integer, minimum: 60, maximum: 86400, description: optional auto-expiry }
+
+    ReservationStatus:
+      type: string
+      enum: [pending, active, completed, cancelled, missed, expired]
+    ReservationCreate:
+      type: object
+      required: [bay_id, vehicle_id, starts_at, ends_at]
+      properties:
+        bay_id: { type: string, format: uuid }
+        vehicle_id: { type: string, format: uuid }
+        starts_at: { type: string, format: date-time, description: on a 15-minute block }
+        ends_at: { type: string, format: date-time, description: on a 15-minute block }
+    Reservation:
+      allOf:
+        - $ref: "#/components/schemas/ReservationCreate"
+        - type: object
+          required: [id, user_id, bay_label, status, created_at]
+          properties:
+            id: { type: string, format: uuid }
+            user_id: { type: string }
+            bay_label: { type: string }
+            status: { $ref: "#/components/schemas/ReservationStatus" }
+            checked_in_at: { type: [string, "null"], format: date-time }
+            blocked_until: { type: string, format: date-time, description: ends_at plus the gap saved with this booking (ADR-012) }
+            moved_from_bay_id: { type: [string, "null"], format: uuid }
+            created_at: { type: string, format: date-time }
+    ReservationPage:
+      type: object
+      required: [items]
+      properties:
+        items: { type: array, items: { $ref: "#/components/schemas/Reservation" } }
+        next_cursor: { type: [string, "null"] }
+
+    CheckInCreate:
+      type: object
+      required: [reservation_id, bay_id, kind]
+      properties:
+        reservation_id: { type: string, format: uuid }
+        bay_id: { type: string, format: uuid, description: from the QR code or the reservation }
+        kind: { type: string, enum: [in, out] }
+        method: { type: string, enum: [qr, app], default: app }
+    CheckIn:
+      type: object
+      required: [id, reservation_id, bay_id, kind, method, at, bay_state]
+      properties:
+        id: { type: string, format: uuid }
+        reservation_id: { type: string, format: uuid }
+        bay_id: { type: string, format: uuid }
+        kind: { type: string, enum: [in, out] }
+        method: { type: string, enum: [qr, app, staff] }
+        at: { type: string, format: date-time }
+        bay_state: { $ref: "#/components/schemas/BayState" }
+
+    LotCreate:
+      type: object
+      required: [name, timezone]
+      properties:
+        name: { type: string }
+        timezone: { type: string, example: Asia/Jakarta }
+        layout: { type: object, additionalProperties: true }
+    Lot:
+      allOf:
+        - $ref: "#/components/schemas/LotCreate"
+        - type: object
+          required: [id, tenant_id, bay_count]
+          properties:
+            id: { type: string, format: uuid }
+            tenant_id: { type: string, format: uuid }
+            bay_count: { type: integer }
+
+    DeviceCreate:
+      type: object
+      required: [lot_id, role]
+      properties:
+        lot_id: { type: string, format: uuid }
+        name: { type: string, maxLength: 40 }
+        role: { type: string, enum: [sensor, indicator, both] }
+    DeviceBay:
+      type: object
+      required: [channel, bay_id, function]
+      properties:
+        channel: { type: integer, minimum: 0, maximum: 7 }
+        bay_id: { type: string, format: uuid }
+        function: { type: string, enum: [sense, indicate] }
+    Device:
+      allOf:
+        - $ref: "#/components/schemas/DeviceCreate"
+        - type: object
+          required: [id, status, bays]
+          properties:
+            id: { type: string, description: short id typed at provisioning, e.g. nd-7f3a }
+            status: { type: string, enum: [provisioned, online, offline, disabled] }
+            fw: { type: [string, "null"] }
+            last_heartbeat_at: { type: [string, "null"], format: date-time }
+            rssi: { type: [integer, "null"] }
+            bays: { type: array, items: { $ref: "#/components/schemas/DeviceBay" } }
+    DeviceWithSecret:
+      allOf:
+        - $ref: "#/components/schemas/Device"
+        - type: object
+          required: [secret]
+          properties:
+            secret: { type: string, description: shown once; never retrievable again }
+
+    Invite:
+      type: object
+      required: [id, email, role, expires_at]
+      properties:
+        id: { type: string, format: uuid }
+        email: { type: string, format: email }
+        role: { type: string, enum: [staff, owner] }
+        expires_at: { type: string, format: date-time }
+        accepted_at: { type: [string, "null"], format: date-time }
+
+    AuditEntry:
+      type: object
+      required: [id, actor_user_id, action, target_type, target_id, at]
+      properties:
+        id: { type: string, format: uuid }
+        actor_user_id: { type: string }
+        actor_email: { type: string }
+        action: { type: string, example: bay.override }
+        target_type: { type: string }
+        target_id: { type: string }
+        before: { type: object, additionalProperties: true }
+        after: { type: object, additionalProperties: true }
+        at: { type: string, format: date-time }
+
+    TenantSettings:
+      type: object
+      description: Defaults from requirements.md §3; ranges enforced server-side
+      properties:
+        check_in_grace_min: { type: integer, minimum: 1, maximum: 60, default: 10 }
+        check_in_window_before_min: { type: integer, minimum: 0, maximum: 60, default: 15, description: never longer than booking_gap_min }
+        max_advance_days: { type: integer, minimum: 0, maximum: 60, default: 7 }
+        min_reservation_min: { type: integer, minimum: 30, maximum: 1440, multipleOf: 15, default: 30 }
+        max_reservation_hours: { type: integer, minimum: 1, maximum: 24, default: 12 }
+        max_upcoming_per_account: { type: integer, minimum: 1, maximum: 20, default: 3 }
+        booking_gap_min: { type: integer, enum: [15, 30, 45, 60], default: 15 }
+        overstay_grace_min: { type: integer, minimum: 0, maximum: 55, default: 10, description: at least 5 less than booking_gap_min }
+        reminder_before_min: { type: integer, minimum: 0, maximum: 1440, default: 30 }
+        unknown_after_s: { type: integer, minimum: 30, maximum: 600, default: 60 }
+        retention_events_days: { type: integer, minimum: 7, maximum: 365, default: 90 }
+        retention_driver_history_months: { type: integer, minimum: 1, maximum: 24, default: 12 }
+        retention_unmatched_plates_days: { type: integer, minimum: 1, maximum: 30, default: 7 }
+
+    Notification:
+      type: object
+      required: [id, kind, created_at]
+      properties:
+        id: { type: string, format: uuid }
+        kind: { type: string, enum: [reminder, missed, cancelled_by_staff, reassigned, overstay, wrong_bay, info] }
+        reservation_id: { type: [string, "null"], format: uuid }
+        title: { type: string }
+        body: { type: string }
+        created_at: { type: string, format: date-time }
+        read_at: { type: [string, "null"], format: date-time }

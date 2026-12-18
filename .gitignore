@@ -43,3 +43,9 @@ app.*.map.json
 /android/app/debug
 /android/app/profile
 /android/app/release
+
+# Private working notes: never pushed (docs/process/git-plan.md section 7)
+private/
+
+# Personal Claude Code settings (docs/process/tooling-setup.md step 19)
+.claude/settings.local.json
