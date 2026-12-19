@@ -1,6 +1,6 @@
 # Working manual — how a slice gets built
 
-**Version:** 0.2 — 11 Dec 2026 (loops, hooks and agents from ADR-013; version 0.1 was 15 Nov 2026) · **18 Dec 2026:** §1 adds the chat with the connected folder and the desktop Code tab (handover DT-1)
+**Version:** 0.2 — 11 Dec 2026 (loops, hooks and agents from ADR-013; version 0.1 was 15 Nov 2026) · **18 Dec 2026:** §1 adds the chat with the connected folder and the desktop Code tab (handover DT-1) · **19 Dec 2026:** §2a planning, §2b lessons and checks, §2c how to review
 **For:** Matthew, and any Claude session helping him. This is the "what do I do now" page. Rules come from ADR-009/010, `claude-code-setup.md`, `git-plan.md`, `milestone-1.md`. Priorities set by Matthew: **accuracy first, token efficiency second, speed last.**
 
 ---
@@ -31,11 +31,12 @@ Rule of thumb: *decide in the Project, build in Claude Code, commit in your term
                              ▼
  ┌─ Claude Code ─────────────────────────────────────────┐
  │ 4. /clear  →  git switch -c feat/m1-NN-name (you)      │
- │ 5. /slice N  → SPEC.md written; read it; adjust.       │
+ │ 5. Plan: grilling → SPEC.md → attack; you approve (§2a)│
  │ 6. Plan mode (Shift+Tab): Claude plans; you approve.   │
  │ 7. Build in small steps; after each: run the Verify.   │
- │ 8. "Use the reviewer agent on this branch."            │
- │ 9. Fix findings; Verify again; "draft the commit msg". │
+ │ 8. You review first, then the reviewer agent (§2c).    │
+ │ 9. Fix findings; Verify; explain it in 5 sentences;    │
+ │    write the lessons lines (§2b); draft the commit msg.│
  └───────────────────────────┬───────────────────────────┘
                              ▼
  ┌─ Your terminal ───────────────────────────────────────┐
@@ -55,6 +56,37 @@ Rule of thumb: *decide in the Project, build in Claude Code, commit in your term
 Steps 1–3 and 14–15 are short. Step 7 is where the time goes. Step 8 is the accuracy guard; never skip it on backend logic. The reviewer also checks the docs checklist (interfaces, openapi, decisions, milestone status); there is no docs-reminder hook (ADR-013).
 
 **The check command** (the same in CI, ADR-013 E3): `uv run ruff check` → `uv run ruff format --check` → `uv run python -m pyright` → `uv run python -m pytest` (the `python -m` form because Smart App Control blocks the `.exe` launchers on this laptop, W-4; it works the same on Linux). Pyright is the type checker; VS Code's Pylance uses the same engine, so the editor and the check show the same errors.
+
+### 2a. Planning a slice (from 19 Dec 2026; on trial in slices 1–3)
+
+1. **Grill.** `grilling` reads `docs/edge-cases.md` first, then shows the slice in plain words (a small picture, each new term explained once), then asks questions in rounds, each with a recommended answer. Matthew is asked what he wants to see and why; Claude settles purely technical details itself and lists them. "Yes" without understanding is not a decision: show it live, or ask one concrete question.
+2. **Example Mapping pass.** The grilling ends with three lists: the **rules** of the slice, at least one **example** per rule (WHEN … THEN …, with one where something goes wrong), and the open **questions**. An example without a clear THEN is a question for Matthew; Claude does not fill it in.
+3. **Write SPEC.md** in `docs/specs/mN-NN-name/SPEC.md` (the same name as the branch). It starts with half a page in plain words. Then it contains: goal, check command, WHEN/THEN examples, **pattern files** (the files later slices will copy), **standard libraries used** (so nothing is written by hand that a library already does), files touched, out of scope, risk level, learn note.
+4. **Spec attack.** The built-in Plan agent reads SPEC.md with fresh eyes and answers four questions: What is ambiguous? Which edge cases are missing? What goes wrong if an agent builds this literally? Which acceptance criteria are missing?
+5. **Matthew decides each finding:** into SPEC.md, later (an open item), or no. Then he approves SPEC.md. Nothing is built before that.
+
+### 2b. Lessons lines and "twice = a check" (on trial in slices 1–3)
+
+Both lists live in [`lessons.md`](lessons.md).
+
+- **Three lessons lines per slice** (ADR-013 A.2), written before the commit. Every surprise during the build gets a label: **spec gap** (SPEC.md changes, test first), **mistake** (SPEC.md was right, the code was not) or **preference** (a matter of taste; changes neither). A case worth asking about again also goes into `docs/edge-cases.md`.
+- **Twice = a check.** The same mistake seen twice gets the strongest cheap check: first a ruff setting; if that cannot catch it, a test; a line in `.claude/rules/backend.md` only if nothing else fits. Log the date, the mistake and the check added.
+- **Every bug fix says "cause → where fixed"**, in the commit message and to the reviewer.
+- **One way to do one thing.** A better pattern replaces the old one everywhere in the same slice; two patterns side by side are not allowed.
+
+### 2c. How I review a slice (on trial in slices 1–3)
+
+In this order. If a step fails, stop there: the steps below it are not worth reading yet.
+
+1. **The examples.** Read the WHEN/THEN list in SPEC.md again. Is it still what I want?
+2. **The tests, before the code.** Does every example have a test? Pick one and ask: would a wrong implementation still pass it? Break the code on purpose, see the test go red, undo it.
+3. **The behaviour.** Run it myself. Try the normal case and one bad input.
+4. **The shape of the diff.** Files that SPEC.md does not name, new packages, suppressions (`noqa`, `type: ignore`), an `except` that catches everything, removed or weakened tests.
+5. **The code, with questions.** Not line by line: ask "why this way?", "what happens if this fails?", "where else is this rule?". What I cannot explain in five sentences is not finished.
+
+**Predict, then compare.** After step 5 and *before* reading the reviewer's report, write down three findings I expect. Then run the `reviewer` agent, compare, and log what it saw that I missed and what I saw that it missed. The gap shows what to practise next. Fewer than three is fine: then write "I don't know what to look for in …", which is worth logging too.
+
+**How much of it, and when.** All five steps for slices 1–3. After that, a low-risk slice needs only steps 1, 3 and 4. The first review (slice 1) is guided step by step. After slice 3, one practice round: a bug is planted on a throwaway branch and I look for it.
 
 ## 3. How to call things in Claude Code
 
