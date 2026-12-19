@@ -17,6 +17,8 @@ Read in this order when you meet the project for the first time.
 | [`hardware-spec.md`](hardware-spec.md) | Board, pin map, sensors, matrix power design, alternative indicators, BOM, bench checklist |
 | [`test-plan.md`](test-plan.md) | Test levels, traceability to requirements, simulator and fixtures, CI pipeline, manual field sessions |
 | [`milestone-1.md`](milestone-1.md) | Milestone 1 (one bay end to end with no hardware): definition of done, 11 slices, the Git loop, roadmap M2–M6 |
+| [`specs/`](specs/) | One folder per slice with its approved `SPEC.md`: goal, check command, examples, files, out of scope |
+| [`edge-cases.md`](edge-cases.md) | What went wrong in v1 and what to check next time; read by the `grilling` skill before each slice |
 | [`glossary.md`](glossary.md) | Plain-language definitions of every technical term, with the smart-parking example |
 | [`references.md`](references.md) | The external standards and guides the design is measured against, and what each informs |
 
@@ -25,6 +27,7 @@ Read in this order when you meet the project for the first time.
 | File | What it is |
 |---|---|
 | [`process/workflow.md`](process/workflow.md) | The working manual: where to do what, the slice loop, calling skills, hooks and subagents, model and multi-agent policy, token habits |
+| [`process/lessons.md`](process/lessons.md) | Log: lessons lines per slice, checks added after a repeated mistake, review comparison |
 | [`process/claude-code-setup.md`](process/claude-code-setup.md) | Measured survey of skill and plugin repos with verdicts; the settings, hooks, subagents and install plan for Claude Code (ADR-013 wins where they differ) |
 | [`process/tooling-setup.md`](process/tooling-setup.md) | Windows checklist with a prove-it command per step, settings, traps |
 | [`process/git-plan.md`](process/git-plan.md) | Branch model, commits, pull requests, public-repository rules, licence, GitHub settings, releases, repository layout |
