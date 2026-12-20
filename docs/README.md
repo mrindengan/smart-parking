@@ -40,6 +40,10 @@ Read in this order when you meet the project for the first time.
 - `.claude/`: Claude Code settings, hooks, rules and agents.
 - `private/`: working notes (handover, discovery notes, review, backups). **Git ignores this folder; it is never pushed.** Some documents here still name a file in `private/`; that file is a working note and is not in the repository.
 
+## Licence
+
+The documents and drawings in this folder are CC-BY-4.0 (see [`LICENSE`](LICENSE)). The code in the rest of the repository is MIT (see [`../LICENSE`](../LICENSE)). Decided in [ADR-010](decisions/010-repository-and-licence.md).
+
 ## Where files moved (18 Dec 2026)
 
 The accepted ADRs are never edited, so they still use the names from before the move. Use this table to find the file.
