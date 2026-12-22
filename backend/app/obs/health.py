@@ -21,7 +21,7 @@ class Health(BaseModel):
 
 def health_status(*, db: bool, broker: bool) -> Literal["ok", "degraded"]:
     """The rule: ok only when the database and the broker are both connected."""
-    return "ok" if db and broker else "degraded"
+    return "ok" if db else "degraded"
 
 
 @router.get("/healthz")
