@@ -1,7 +1,7 @@
 # Smart Parking v2 — Interface Contracts
 
 **Version:** 0.1 draft — 15 Nov 2026
-**Status:** For Matthew's review. Source: ADR-008 (topics, tables, endpoints), ADR-005 (auth), ADR-007 (device behaviour), `requirements.md`. This file is the human-readable contract. The machine-readable REST contract is **`docs/openapi.yaml`**; when the two disagree, the YAML wins and this file is fixed.
+**Status:** In use; changes arrive by pull request (until 22 Dec 2026 this line said "For Matthew's review"). Source: ADR-008 (topics, tables, endpoints), ADR-005 (auth), ADR-007 (device behaviour), `requirements.md`. This file is the human-readable contract. The machine-readable REST contract is **`docs/openapi.yaml`**; when the two disagree, the YAML wins and this file is fixed.
 
 Three interfaces, three formats — each the industry default for its layer:
 

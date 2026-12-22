@@ -1,7 +1,7 @@
 # Smart Parking v2 — Test Plan
 
 **Version:** 0.1 draft — 15 Nov 2026
-**Status:** For Matthew's review. Covers all of v2.0; `milestone-1.md` says which parts run first. Every test names the requirement it checks (`requirements.md` IDs), so a red test leads back to a rule and a rule forward to its tests.
+**Status:** In use; changes arrive by pull request (until 22 Dec 2026 this line said "For Matthew's review"). Covers all of v2.0; `milestone-1.md` says which parts run first. Every test names the requirement it checks (`requirements.md` IDs), so a red test leads back to a rule and a rule forward to its tests.
 
 ---
 

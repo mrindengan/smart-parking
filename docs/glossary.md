@@ -134,7 +134,7 @@ Terms as they are used in this project. Added to as they come up; one or two sen
 
 **Instruction budget** — The rough number of standing instructions a model follows reliably (commonly cited as 150–200). Claude Code's own system prompt uses part of it, so every CLAUDE.md line competes with the task itself.
 
-**uv** — A fast Python package and project manager that pins exact dependency versions in a lockfile and runs commands in the right environment (`uv run pytest`). Replaces pip + venv (+ poetry) in one tool.
+**uv** — A fast Python package and project manager that pins exact dependency versions in a lockfile and runs commands in the right environment (`uv run python -m pytest`; the `python -m` form because Smart App Control blocks the `.exe` launchers on Matthew's laptop, W-4). Replaces pip + venv (+ poetry) in one tool.
 
 **ruff** — A Python linter and formatter: flags likely mistakes and unused code, and formats files consistently. One tool instead of flake8 + isort + black.
 

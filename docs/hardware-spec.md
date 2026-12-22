@@ -1,7 +1,7 @@
 # Smart Parking v2 — Hardware Specification
 
 **Version:** 0.1 draft — 15 Nov 2026
-**Status:** For Matthew's review. Follows ADR-001 (sensors), ADR-007 (firmware, node roles) and ADR-008 (`device_bay.channel`). Decisions taken today: **16×16 WS2812B matrices stay as the v2.0 indicator** (Matthew, 15 Nov); **4 bays per node** (Matthew, 15 Nov). Board variant and sensor choice remain **[BENCH]** — fixed when the kit is in hand in Bandung. Prices are Tokopedia-class estimates, Nov 2026, marked **[VERIFY]**.
+**Status:** In use; changes arrive by pull request (until 22 Dec 2026 this line said "For Matthew's review"). Follows ADR-001 (sensors), ADR-007 (firmware, node roles) and ADR-008 (`device_bay.channel`). Decisions taken today: **16×16 WS2812B matrices stay as the v2.0 indicator** (Matthew, 15 Nov); **4 bays per node** (Matthew, 15 Nov). Board variant and sensor choice remain **[BENCH]** — fixed when the kit is in hand in Bandung. Prices are Tokopedia-class estimates, Nov 2026, marked **[VERIFY]**.
 
 ---
 
