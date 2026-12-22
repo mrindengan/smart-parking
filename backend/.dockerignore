@@ -1,0 +1,6 @@
+# Keep the Windows environment and the password out of the image.
+.venv
+.env*
+__pycache__
+.pytest_cache
+.ruff_cache

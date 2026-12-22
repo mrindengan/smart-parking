@@ -8,11 +8,22 @@ Three per slice, plus one for every surprise during the build. Label: **spec gap
 
 | Date | Slice | Label | What happened, and what we do next time |
 |---|---|---|---|
+| 22 Dec 2026 | M1-01 | lesson 1 of 3 | Test first showed us something we did not expect: writing the code-rule tests before the settings showed that ruff 0.17's defaults are far wider than the SPEC assumed. Next time a failing test, not a belief, tells us what a tool does. |
+| 22 Dec 2026 | M1-01 | lesson 2 of 3 | The by-hand rows worked best when Matthew ran one command and pasted the output, and Claude read the logs next to it (the port error on Windows said "forbidden", not "in use"; `docker compose ps` and `netstat` showed the real cause). Next time: one command per message, ask for the pasted output. |
+| 22 Dec 2026 | M1-01 | lesson 3 of 3 | The reviewer found three things that tests and ruff could not (a way around our own rule C6, a test pattern that skips startup code, a "done" mark set too early). Matthew found two the reviewer could not (a rule that did not act in the real panel, a redirect found by running the app). Both views are needed; reviewing the behaviour by running it is not optional. |
+| 20 Dec 2026 | M1-01 | spec gap | SPEC assumed ruff's default rules are E4, E7, E9 and F. In ruff 0.17.8 hundreds are on by default (BLE001, S110, E722, RUF100 among them), and `datetime.utcnow()` also fires DTZ003. Effect: C1 expects `{TID251, DTZ003}` for that one case; C2 checks "no TID251", as the SPEC words it; C3 tests would pass even without our settings. Next time: run `ruff check --show-settings` before a SPEC talks about defaults. |
+| 20 Dec 2026 | M1-01 | mistake | The first `docker-compose.yml` was invalid YAML: the password error message had a `: ` inside an unquoted value. Found by `docker compose config`, fixed by quoting. Next time: run `docker compose config` after every edit to the file. |
+| 21 Dec 2026 | M1-01 | spec gap | SPEC did not say what `/healthz/` (slash at the end) does. FastAPI answers 307 and redirects. Matthew chose "later" (provisional): `docs/edge-cases.md` EC-18; checkpoint: the hosting decision in M5. |
+| 22 Dec 2026 | M1-01 | spec gap | Reviewer: the C6 test matched only the exact text `noqa` and `type: ignore`, so `# NOQA` or `# type:ignore` got through while ruff and Pyright accept them. Matthew chose "this slice": SPEC §4 changed, test first (it failed, 1 of 5 spellings found), then a case-insensitive pattern. The stricter scan also caught our own comment on its first run. |
+| 22 Dec 2026 | M1-01 | spec gap | Reviewer: `TestClient(create_app())` without `with` never runs the app's startup code, and later slices copy this file (slice 2 adds the startup code). Matthew chose "this slice": a `client` fixture that uses `with`. No test could fail first (no startup code exists yet); a throwaway probe showed the difference (False without, True with). |
+| 21 Dec 2026 | M1-01 | spec gap | SPEC §9 "ask rule": editing `backend/docker-compose.yml` did not ask, and `uv add` did not ask either, while the panel was in Accept edits mode (S4-1 said it starts in Manual; this session started in Accept edits). Cause not found. In Manual mode every edit asks anyway, so the test proves nothing there. **Open** (Matthew, 21 Dec): a later session tries the rule forms in a throwaway folder, in Accept edits mode. Next time: read the mode label before any rule proof. |
+| 20–22 Dec 2026 | M1-01 | mistake | Claude wrote Bash commands that the Git guard blocked three times in total: `git fetch` (a real Git command), and two `echo` lines that contained Git words (S4-2, first seen 18 Dec). Seen twice or more, so it earns a check; a proposal is waiting for Matthew's decision (see "Checks added"). |
 
 ## Checks added ("twice = a check")
 
 | Date | Mistake seen twice | Check added (ruff setting, test or rule line) |
 |---|---|---|
+| — | Claude wrote a Bash command whose text the Git guard blocks (S4-2) | **Proposed, not added:** one line in `CLAUDE.md` or `.claude/rules/`: "Never put Git command text, even inside `echo`, in a Bash command; write notes with the Write tool." Matthew decides |
 
 ## Review comparison
 
@@ -20,3 +31,21 @@ Write the prediction before reading the reviewer's report.
 
 | Date | Slice | My three predictions | Reviewer saw, I missed | I saw, reviewer missed |
 |---|---|---|---|---|
+| 22 Dec 2026 | M1-01 | "I don't know what to look for in syntax, resource use or latency. I judge by running the app." (Matthew) | A way around rule C6 (spelling); the test pattern that skips startup code; the "done" mark set too early; `/docs`, `/redoc`, `/openapi.json` are public; the checkout token stays on disk; Compose has no project name | The ask rules did not act in Accept edits mode; the `/healthz/` redirect (the reviewer mentioned it only as a side note after probing); the real Docker and port behaviour (the reviewer could not run Docker); the two action hashes (the reviewer could not check them) |
+
+## Provisional decisions of slice 1
+
+Everything here is provisional: Matthew keeps it until he has lived with it (this is a learning project, trial and error is the point). Each line says where the decision lives, when to look again, and what would show it was wrong.
+
+| Decision | Where it lives | Checkpoint | Signal that it is wrong |
+|---|---|---|---|
+| A reason (`# why: …`) is required next to every suppression | `backend/tests/unit/test_code_rules.py`, SPEC §4 | slice 3 review (N-7) | it fires often and the reasons are filler, or we keep working around it |
+| The nine extra ruff rules are listed although several are on by default | `backend/pyproject.toml`, `[tool.ruff.lint]` | slice 3 review | a rule blocks real work with no benefit |
+| `domain/` may not import web, database or MQTT code or read the clock | `pyproject.toml` (banned-api, per-file-ignores) | slice 3 (first real `domain/` code) | the state machine needs something on the list |
+| `httpx2` instead of `httpx` for the test client | `pyproject.toml`, dev group | end of M1 (ADR-013 E4) | `httpx` stops warning, or `httpx2` is abandoned |
+| Every port on `127.0.0.1`; Postgres on 5433; no `depends_on` | `backend/docker-compose.yml` | M2 and M3 (phone and node need access) | a phone or node on the Wi-Fi cannot reach the API |
+| `/healthz/` redirect left at FastAPI's default | `docs/edge-cases.md` EC-18 | M5 hosting decision | a monitor reports "down" while the API is fine |
+| The workflow has no path filter | `.github/workflows/backend.yml`, `docs/test-plan.md` §5 | slice 10 (heavier CI) | CI minutes run out on docs-only pull requests |
+| `persist-credentials: false` on checkout | `.github/workflows/backend.yml` | when a CI step needs to push | a step fails because it cannot push |
+| Routes are plain `def`, not `async def` | `backend/app/obs/health.py` | slice 2 (S5-3) | the database driver needs `async` |
+| Tests use a `client` fixture with `with` | `backend/tests/contract/test_healthz.py` | slice 2 (first startup code) | a test needs an app without startup code |

@@ -117,7 +117,7 @@ Matthew types the removal, because Claude may not run it: `git rm -r lib android
 
 **Ruff settings (note N-5).** Add to ruff's default rules: `I`, `E722`, `BLE001`, `S110`, `PGH003`, `PGH004`, `ANN401`, `TID251`, `RUF100`. Also `flake8-bandit.check-typed-exception = true`, so that `except ValueError: pass` is caught too. The `domain/` ban is `banned-api` for the whole project plus `"!app/domain/**" = ["TID251"]` in `per-file-ignores`. Tried on 19 Dec 2026 with ruff 0.17.8: every rule fired on bad code, and the ban worked only inside `app/domain/`.
 
-**The reason marker (C6, C7).** Ruff has no rule that asks for a reason, so a small test does it. A suppression is any comment that contains `noqa`, `type: ignore`, `pyright:` or `ruff:`. It needs `# why: ` and some text after it on the same line. The test reads comments with `tokenize`, so text inside strings does not count, and it checks every `.py` file in `backend/` outside `.venv`.
+**The reason marker (C6, C7).** Ruff has no rule that asks for a reason, so a small test does it. A suppression is any comment that contains `noqa`, `type: ignore`, `pyright:` or `ruff:`, in any capitals, and with any spaces after the colon (`# NOQA`, `# type:ignore` count too; ruff and Pyright accept those spellings). *Added 22 Dec 2026 after the reviewer found that the exact-text match could be dodged; Matthew chose "this slice".* It needs `# why: ` and some text after it on the same line. The test reads comments with `tokenize`, so text inside strings does not count, and it checks every `.py` file in `backend/` outside `.venv`.
 
 **Docs changed in part B**
 

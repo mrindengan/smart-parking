@@ -30,7 +30,7 @@
       "Edit(./firmware/platformio.ini)",
       "Edit(./firmware/src/pins.h)",
       "Edit(./.github/workflows/**)",
-      "Edit(./docker-compose.yml)",
+      "Edit(./backend/docker-compose.yml)",
       "Edit(./backend/pyproject.toml)",
       "Bash(uv add *)",
       "Bash(uv remove *)",

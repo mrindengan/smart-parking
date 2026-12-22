@@ -126,3 +126,16 @@
 - **Check next time:** does the check fail when the code is broken? Has anyone seen it red?
 - **Example:** WHEN a test is broken on purpose on a branch, THEN the pull request shows a red check.
 - **v2:** CI from slice 1.
+
+---
+
+## Part 3. Cases found while building v2
+
+Found during a slice, not in v1. Each says where it was found and whether it was decided.
+
+**EC-18 A web address with a slash at the end**
+- **Found:** slice 1, 21 Dec 2026, in Matthew's review (step 3, the behaviour): he opened `/healthz/`.
+- **What happens:** FastAPI's default answers `307 Temporary Redirect` to `/healthz`, and then `200 OK`. SPEC.md did not cover it.
+- **Check next time:** does a client, monitor or proxy follow a redirect? Behind a hosting proxy, can the redirect point to a wrong address (for example `http` instead of `https`)?
+- **Example:** WHEN a monitor calls `/healthz/` and does not follow redirects, THEN it must not report the API as down.
+- **v2:** **Open, decided "later" by Matthew on 21 Dec 2026 (provisional).** Nothing changed in slice 1; no test pins the default. **Checkpoint:** the hosting decision in milestone 5 (decide then whether to switch the redirect off). **Signal that "later" was wrong:** a health checker that does not follow redirects reports "down" while the API is fine.

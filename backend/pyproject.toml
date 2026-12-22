@@ -1,0 +1,67 @@
+[project]
+name = "smart-parking-backend"
+version = "0.0.0"
+description = "Smart parking v2: FastAPI backend"
+requires-python = ">=3.14,<3.15"
+dependencies = [
+    "fastapi>=0.168.3",
+    "uvicorn>=0.58.0",
+]
+
+[tool.uv]
+package = false
+
+[tool.ruff.lint]
+# Added on top of ruff's defaults. Several are already on by default in ruff 0.17; they are listed
+# anyway, so the rules stay on if a later ruff changes its defaults.
+extend-select = [
+    "I",
+    "E722",
+    "BLE001",
+    "S110",
+    "PGH003",
+    "PGH004",
+    "ANN401",
+    "TID251",
+    "RUF100",
+]
+
+[tool.ruff.lint.flake8-bandit]
+# Makes S110 catch "except ValueError: pass" too, not only a bare "except: pass".
+check-typed-exception = true
+
+[tool.ruff.lint.flake8-tidy-imports.banned-api]
+# app/domain/ is pure (docs/architecture.md section 4). The ban is global; per-file-ignores below
+# switches it off everywhere except app/domain/.
+"fastapi".msg = "Web code belongs in app/api/, not in app/domain/."
+"starlette".msg = "Web code belongs in app/api/, not in app/domain/."
+"sqlalchemy".msg = "Database code belongs in app/db/, not in app/domain/."
+"paho".msg = "MQTT code belongs in app/mqtt/, not in app/domain/."
+"time.time".msg = "app/domain/ must not read the clock: pass `now` in as an argument."
+"time.monotonic".msg = "app/domain/ must not read the clock: pass `now` in as an argument."
+"datetime.datetime.now".msg = "app/domain/ must not read the clock: pass `now` in as an argument."
+"datetime.datetime.utcnow".msg = "app/domain/ must not read the clock: pass `now` in as an argument."
+"datetime.date.today".msg = "app/domain/ must not read the clock: pass `now` in as an argument."
+
+[tool.ruff.lint.per-file-ignores]
+"!app/domain/**" = ["TID251"]
+
+[tool.pyright]
+typeCheckingMode = "standard"
+include = ["app", "tests"]
+pythonVersion = "3.14"
+venvPath = "."
+venv = ".venv"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+filterwarnings = ["error"]
+
+[dependency-groups]
+dev = [
+    "httpx2>=2.18.1",
+    "pyright>=1.1.414",
+    "pytest>=9.2.0",
+    "ruff>=0.17.8",
+]
