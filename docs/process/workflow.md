@@ -16,7 +16,7 @@
 | **Claude Code — CLI** (`claude` in a terminal) | the same as the extension, when VS Code is not open or for a quick question about the repo; `/context`, `/doctor`, `/model` | — |
 | **Your own terminal (Git Bash / PowerShell)** | every `git add/commit/push`, `gh pr create`, `docker compose up`, `flutter run`, flashing firmware | — |
 
-**After repo step 4 the docs live in the repo:** connect `C:\dev\smart-parking` to chats, not `Documents\smart-parking-v2` (that copy is only a backup until step 4's pull request is merged).
+**After repo step 4 the docs live in the repo:** connect `C:\dev\smart-parking` to chats, not `Documents\smart-parking-v2`. Step 4's pull request was merged on 19 Dec 2026, so that copy is no longer needed as a backup; Matthew decides when to delete it.
 
 Rule of thumb: *decide in the Project, build in Claude Code, commit in your terminal.* If you are unsure which, ask: "does this change what the system is (Project) or how it is written (Claude Code)?"
 

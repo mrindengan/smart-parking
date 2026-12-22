@@ -49,7 +49,8 @@ The enforced list lives in `.claude/settings.json` (`permissions.deny`). In shor
 
 ## Git
 
-- Matthew runs every `git add`, `git commit`, `git push` and opens every PR himself. Claude never runs them. Claude drafts the commit message and tells him exactly which commands to type and what output to expect.
+- Matthew runs every `git add`, `git commit`, `git push` and opens every PR himself. Claude never runs them. Claude gives **one Git command per message**, says what output to expect, and waits for the pasted result. Commit and PR texts go in `private/` files.
+- Never put Git command text in a Bash command, not even inside `echo`: the Git guard blocks it. Write notes with the Write tool.
 - One branch per vertical slice; PRs into `main`; no direct commits to `main`.
 - Conventional Commits, scope = folder: `feat(backend): …`, `fix(firmware): …`, `docs(decisions): …`, `chore: …`.
 - No secrets, keys, or `firebase_options`-style config in any commit.
@@ -60,6 +61,8 @@ One service, one database, one broker, 20 bays. If a change needs a message queu
 
 ## Working style
 
+- **Everything is provisional** (learning project). Reason each recommendation on its merits: the need, what production teams do and why, then the fit for this project's users and usage. "Already planned" is never a reason. Give a checkpoint and a signal that would change it.
+- **Plain words, one question at a time**, about what Matthew wants to see. A "yes" may hide "I don't understand": then show it live.
 - **Think first.** State assumptions before coding. If the request has two readings, show both. If something is unclear, stop and ask; do not fill gaps.
 - **Simplicity.** Only what was asked. No speculative abstractions, no unrequested configurability. If it could be half the lines, rewrite it.
 - **Surgical = the smallest change that fixes the cause.** If the cause is outside the task, stop and ask; don't patch around it. Do not "improve" nearby code or comments. Remove only the dead code your own change created.

@@ -1,7 +1,7 @@
 # Smart Parking v2 — Architecture
 
 **Version:** 0.1 draft — 15 Nov 2026
-**Status:** For Matthew's review. Follows ADR-001…009 and `requirements.md`. Diagrams are Mermaid (render on GitHub and in VS Code with the Mermaid extension). Hosting picks in §7 are ADR-004 sub-decisions delegated to Claude: **provisional until tooling setup re-verifies them**.
+**Status:** In use; changes arrive by pull request (until 22 Dec 2026 this line said "For Matthew's review"). Follows ADR-001…009 and `requirements.md`. Diagrams are Mermaid (render on GitHub and in VS Code with the Mermaid extension). Hosting picks in §7 are ADR-004 sub-decisions delegated to Claude: **provisional**. Tooling setup did not re-verify them; they are checked again at the hosting decision in milestone 5 (O-10, O-11).
 
 ---
 
@@ -302,7 +302,7 @@ No message queue beyond MQTT, no second service, no Kubernetes, no cache layer, 
 |---|---|---|
 | O-9 | Indicators cannot detect a *server* outage (F3). Server heartbeat topic vs stale-`since` rule — v2.x? | Matthew; new ADR-008 amendment if accepted |
 | O-10 | Keep-alive ping for Render free (bench only) — accept the hack, or put a card on Oracle Always Free instead? | Matthew, at tooling setup |
-| O-11 | Supabase vs Neon for Postgres — Supabase provisional; confirm at setup | Tooling setup (agenda 11) |
+| O-11 | Supabase vs Neon for Postgres — Supabase provisional; not confirmed at tooling setup. Also check which Postgres version Supabase runs, so local tests and CI use the same one (slice 2 tests run on `postgres:16` and check that version) | Hosting decision, milestone 5 |
 | O-4 | Alert channel (email vs chat webhook) | still open |
 
 ## Sources (hosting facts, 15 Nov 2026)

@@ -1,7 +1,7 @@
 # Claude Code setup for smart-parking v2
 
 **Version:** 0.1 draft — 15 Nov 2026
-**Status:** For Matthew's review. Agenda item 8. Follows ADR-009 (CLAUDE.md, protected paths) and `milestone-1.md`.
+**Status:** In use; changes arrive by pull request (until 22 Dec 2026 this line said "For Matthew's review"). Agenda item 8. Follows ADR-009 (CLAUDE.md, protected paths) and `milestone-1.md`.
 **Method:** Every repository below was cloned and measured on 15 Nov 2026 (skill count, SKILL.md size, always-loaded description cost, hooks, agents, runtime dependencies, licence, last commit). The session's own plugin catalogue (Anthropic Directory) was searched for FastAPI, Flutter, security, code review, Git, TDD and firmware. Verdicts are mine; the install list is a proposal.
 
 ---
@@ -151,7 +151,7 @@ Files in [`.claude/agents/`](../../.claude/agents/), copied there from the plann
 | **Tooling step 2** (laptop) | `skill-creator` (global); user settings: `disableClaudeAiConnectors: true`, `autoContinueAtUsageLimit: false`; Python 3.14 through uv; Node LTS (for Pyright and `npx skills`) | +88 |
 | **Repo step 4** | Settings, 4 hooks, `reviewer`, `Explore` and `rules/backend.md` → `.claude/`; Pocock `grilling` `tdd` `codebase-design` `diagnosing-bugs` (project scope) | +211 (rule file only when in `backend/`) |
 | **Slice 1** | Pyright as a dev package (`uv run python -m pyright` in the check command and CI); `requires-python = ">=3.14,<3.15"` | 0 |
-| Slice 2 | Supabase Postgres skill | ≈ +210 |
+| Slice 2 | Supabase Postgres skill. ✅ **Installed 22 Dec 2026** (slice 2 planning, Matthew's yes): `supabase-postgres-best-practices` only, from `supabase/agent-skills` (MIT) at commit `c9be0e931b7930f7d02126d04774d904c381e7d7` (2 Oct 2026, the same commit the research saw), copied byte for byte into `.claude/skills/supabase-postgres-best-practices/` (36 Markdown files, 53 KB of rules). E1 review: every file read; no scripts, hooks, MCP config, downloads or Git commands; the repo's `.mcp.json` and plugin files were not copied. Its header says version 1.1.1, its changelog 1.6.0 (their slip). The general `supabase` skill was not installed (too broad, research/03) | ≈ +210 (its description is about 200 tokens; `/context` to measure) |
 | Slice 3 | Pocock `code-review`; Trail of Bits property testing + Hypothesis; ccusage (a CLI) | ≈ +320 |
 | Slice 4 | EMQX `mqttx-cli` skill | ≈ +90 |
 | Slices 5–7, 10 | Built-in `/security-review`; Sentry `gha-security-review` at slice 10 | 0 |

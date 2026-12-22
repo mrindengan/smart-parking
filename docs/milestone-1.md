@@ -1,7 +1,7 @@
 # Milestone 1 — One bay, end to end, no hardware
 
 **Version:** 0.1 draft — 15 Nov 2026
-**Status:** For Matthew's review. Prerequisites: Git plan (agenda 9), Claude Code setup (agenda 8), tooling setup (agenda 11). Assumes hardware is weeks to months away.
+**Status:** In progress: slice 1 done 22 Dec 2026; changes arrive by pull request. The prerequisites (Git plan, Claude Code setup, tooling setup) are done. Assumes hardware is weeks to months away.
 
 ---
 
@@ -32,15 +32,15 @@ Each slice is one branch, one PR, one thing that runs. Order matters; each build
 
 | # | Slice | Builds | Verify | Learn |
 |---|---|---|---|---|
-| 1 | **Skeleton** ✅ done 22 Dec 2026 | `backend/` with `pyproject.toml` (uv), FastAPI app factory, `/healthz`, `Dockerfile`, `docker-compose.yml` (api + postgres:16 + eclipse-mosquitto:2), `.env.example`, ruff config, first pytest; **small CI** `.github/workflows/backend.yml`: install, ruff, pytest (moved here from slice 10, 11 Dec) | PR shows a green check; `docker compose up` → `curl /healthz` → `{"status":"degraded"}` (broker not wired yet); `uv run pytest` 1 passing | What a container is; why compose; health endpoints |
+| 1 | **Skeleton** ✅ done 22 Dec 2026 | `backend/` with `pyproject.toml` (uv), FastAPI app factory, `/healthz`, `Dockerfile`, `docker-compose.yml` (api + postgres:16 + eclipse-mosquitto:2), `.env.example`, ruff config, first pytest; **small CI** `.github/workflows/backend.yml`: install, ruff, pytest (moved here from slice 10, 11 Dec) | PR shows a green check; `docker compose up` → `curl /healthz` → `{"status":"degraded"}` (broker not wired yet); `uv run python -m pytest` 1 passing | What a container is; why compose; health endpoints |
 | 2 | **Schema v1** | SQLAlchemy models + Alembic migration 001: `tenant, lot, bay, device, device_bay, app_user, tenant_operator, vehicle, reservation, check_in, occupancy_event, bay_state, audit_log`; `tools/seed.py` loads the fixtures | `uv run alembic upgrade head` then `downgrade -1` then `upgrade head`; seed → `SELECT count(*) FROM bay` = 4 | Tables, keys, migrations as versioned history; why `bay_state` is separate from `occupancy_event` |
-| 3 | **State machine (pure)** | `domain/state_machine.py`: `next_state(current, event, context, now) → (new_state, effects)`; one test per ADR-008 row; one test per new ADR-012 rule (check-in counts only if the bay was seen empty; `overstay` is a flag, not a state); property test "rebuild from events" | `uv run pytest tests/unit/test_state_machine.py` — all rows green; coverage 100 % | State machines; pure functions; why effects are returned, not performed |
+| 3 | **State machine (pure)** | `domain/state_machine.py`: `next_state(current, event, context, now) → (new_state, effects)`; one test per ADR-008 row; one test per new ADR-012 rule (check-in counts only if the bay was seen empty; `overstay` is a flag, not a state); property test "rebuild from events" | `uv run python -m pytest tests/unit/test_state_machine.py` — all rows green; coverage 100 % | State machines; pure functions; why effects are returned, not performed |
 | 4 | **MQTT ingest → state → publish** | `mqtt/ingest.py` (paho, subscribes `lots/+/devices/+/occupancy|heartbeat|status`), `(device,ch)→bay` lookup, `occupancy_event` insert, state machine call, `bay_state` upsert, retained publish of `bays/{bay}/state` with `sv`; `tools/sim_node.py` v0 (heartbeat + scripted occupancy) | run sim with "B2 occupied" → `mosquitto_sub -t 'lots/+/bays/+/state'` shows `occupied_unverified`, `sv` increments; `/healthz` now `ok` | Pub/sub; QoS; retained messages; idempotent upserts; what "the server owns the rules" looks like in code |
 | 5 | **Auth + RBAC** | `auth/jwt.py` (JWKS verify; `AUTH_MODE=dev` local key for tests), `auth/rbac.py` `require_role()`, `tenant_operator` lookup; AST lint test "every route declares a role" | pytest: no token 401, bad signature 401, driver on staff route 403; lint test green | JWT anatomy; authn vs authz; why roles live in our DB |
 | 6 | **Bays + reservations API** | `GET /lots/{lot}/bays`, `POST /reservations` (all FR-RES-02 rules incl. 15-min blocks and the gap, `Idempotency-Key`), `PATCH /reservations/{id}` cancel/extend; problem-details errors with `code`; grace-timer job (`jobs/grace.py`, fake-clock friendly) | contract tests for each error code; fake clock: 15 min before the start (check-in window opens) → `reserved_empty`; 10 min after the start, no car → `missed`, bay `free` | REST shapes; validation vs rules; idempotency; schedulers with injected time |
 | 7 | **Check-in + override** | `POST /check-ins` (window rules, bay seen empty first, wrong-bay), `POST /bays/{id}/override` (audit row, `source=manual`) | sim: B2 occupied + driver check-in → `occupied_verified`; check-in for B3 while scanning B2 → `wrong_bay`; staff override → audit row; driver override → 403 | Correlating two independent inputs (sensor, human); audit logs written by the server |
 | 8 | **WebSocket stream** | `ws/hub.py`: first-message auth, snapshot, deltas on state change, ping/pong, 4401 | `tools/ws_client.py` prints snapshot then each delta; sim scenario → deltas arrive ≤ 1 s | Push vs poll; fan-out; why snapshot-on-connect beats replay here |
-| 9 | **Resilience tests** | L4 tests: broker down 60 s → bays `unknown` → up → recompute; API restart with 20 queued events → all ingested in `seq` order; sim "lose Wi-Fi" → buffer flush | `uv run pytest tests/integration -m resilience` green | Failure modes as tests; QoS 1 + persistent sessions; ordering by `seq` |
+| 9 | **Resilience tests** | L4 tests: broker down 60 s → bays `unknown` → up → recompute; API restart with 20 queued events → all ingested in `seq` order; sim "lose Wi-Fi" → buffer flush | `uv run python -m pytest tests/integration -m resilience` green | Failure modes as tests; QoS 1 + persistent sessions; ordering by `seq` |
 | 10 | **Full CI + contract diff** | extend `.github/workflows/backend.yml` with service containers (Postgres, Mosquitto) and pip-audit; export OpenAPI from FastAPI and diff against `docs/openapi.yaml` with an allow-list of not-yet-implemented paths | PR shows green checks; break the spec on purpose in a branch → red | CI as the gate; contract-first; path filters |
 | 11 | **Demo + close-out** | `tools/demo.ps1` / `demo.sh` running the whole story; `docs/milestone-1.md` status → done, lessons learned; CLAUDE.md pruned; decisions log updated | Matthew runs the demo from a fresh clone and narrates what happens | Writing down what changed — the habit that makes the next milestone cheaper |
 
@@ -62,7 +62,7 @@ gh pr merge --squash                              # one clean commit on main per
 git switch main && git pull && git branch -d feat/m1-04-mqtt-ingest
 ```
 
-What to look at after each command (how you "see the result"): `git log --oneline --graph -10`, the PR page's **Files changed** and **Checks** tabs, and `git diff main` before pushing. The full branch/PR/commit rules arrive in the Git plan (agenda 9); this loop is the subset milestone 1 needs.
+What to look at after each command (how you "see the result"): `git log --oneline --graph -10`, the PR page's **Files changed** and **Checks** tabs, and `git diff main` before pushing. The full branch/PR/commit rules are in `docs/process/git-plan.md`; this loop is the subset milestone 1 needs.
 
 ## 6. Risks specific to this milestone
 
@@ -93,4 +93,4 @@ What to look at after each command (how you "see the result"): `git log --onelin
 | M1-5 | All Python helper scripts live in `backend/tools/` and start with `uv run python tools/…` (11 Dec). Reason: Python is installed by `uv`, so there is no plain `python` command, and the packages belong to the project in `backend/`. |
 | M1-6 | **Open:** limits against too many requests (NFR-SEC-08). No numbers and no slice yet. Decide before slice 5. |
 | M1-7 | **Open:** saving entry and exit events (FR-ACX-01) has no API path and no milestone. Choose one, or move it out of v2.0. Not urgent. |
-| M1-4 | Decide the override rule (O-5) before slice 3, the Python version (W-1) before slice 1, the booking limits (O-7) before slice 6. |
+| M1-4 | Decide the override rule (O-5) before slice 3 and the booking limits (O-7) before slice 6. The Python version (W-1) is done: 3.14 (ADR-013 E4). |

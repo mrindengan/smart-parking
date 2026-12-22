@@ -1,7 +1,7 @@
 # Git and GitHub plan
 
 **Version:** 0.1 draft — 15 Nov 2026 · **Updated 17 Dec 2026:** §6 steps 1–4 done (handover step 3); §10 set where it can be set now; §13 G-5 to G-7 new · **18 Dec 2026:** docs moved into the repo (repo step 4); §7 and §9 updated
-**Status:** For Matthew's review. Agenda item 9. Decided today (ADR-010): public repository from the start; MIT (code) + CC-BY-4.0 (docs, hardware drawings). Follows ADR-009 (Matthew runs Git; Conventional Commits; branch per slice; PRs into `main`).
+**Status:** In use; changes arrive by pull request (until 22 Dec 2026 this line said "For Matthew's review"). Agenda item 9. Decided today (ADR-010): public repository from the start; MIT (code) + CC-BY-4.0 (docs, hardware drawings). Follows ADR-009 (Matthew runs Git; Conventional Commits; branch per slice; PRs into `main`).
 **Audience:** two readers — Matthew learning Git, and the interviewer or customer who opens the repo cold. Every rule below serves one of them.
 
 ---

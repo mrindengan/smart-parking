@@ -1,7 +1,7 @@
 # Smart Parking v2 — Requirements
 
 **Version:** 0.1 draft — 15 Nov 2026
-**Status:** For Matthew's review. Every requirement traces to an ADR (`← ADR-nnn`). Items marked **[OPEN]** are not yet decided. Items marked **[PROPOSED]** are Claude's defaults; Matthew confirms or changes them. Items marked **[TUNE]** have a default number that will be adjusted on the bench run (ADR-003 definition of done).
+**Status:** In use; changes arrive by pull request (until 22 Dec 2026 this line said "For Matthew's review"). Every requirement traces to an ADR (`← ADR-nnn`). Items marked **[OPEN]** are not yet decided. Items marked **[PROPOSED]** are Claude's defaults; Matthew confirms or changes them. Items marked **[TUNE]** have a default number that will be adjusted on the bench run (ADR-003 definition of done).
 
 ---
 
