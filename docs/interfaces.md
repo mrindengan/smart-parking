@@ -95,7 +95,7 @@ Three interfaces, three formats — each the industry default for its layer:
 
 ## B. REST contract (apps ↔ backend) — summary; full detail in `openapi.yaml`
 
-Base URL `https://api.<host>/v1`. All endpoints require `Authorization: Bearer <JWT>` except `GET /healthz`. Role column = minimum role (ADR-005 RBAC); `driver` = any authenticated user; `staff` includes `owner`.
+Base URL `https://api.<host>/v1`. All endpoints require `Authorization: Bearer <JWT>` except `GET /healthz`, which also has no `/v1` prefix (it is `https://api.<host>/healthz`). Role column = minimum role (ADR-005 RBAC); `driver` = any authenticated user; `staff` includes `owner`.
 
 | Method & path | Role | Purpose | Key rules |
 |---|---|---|---|

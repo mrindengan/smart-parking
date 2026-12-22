@@ -25,6 +25,10 @@ tags:
 
 paths:
   /healthz:
+    # No /v1 prefix: the health check lives at the root of the host, not under /v1.
+    servers:
+      - url: https://api.example.invalid
+        description: placeholder; real host set at tooling setup
     get:
       tags: [system]
       security: []
@@ -677,7 +681,7 @@ components:
       type: object
       required: [status, db, broker, last_event_age_s]
       properties:
-        status: { type: string, enum: [ok, degraded, down] }
+        status: { type: string, enum: [ok, degraded] }  # "down" is never sent: an API that is down cannot answer
         db: { type: boolean }
         broker: { type: boolean }
         last_event_age_s: { type: [integer, "null"] }

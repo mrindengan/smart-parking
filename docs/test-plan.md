@@ -76,6 +76,8 @@ jobs:
 ```
 Path filters keep PRs fast. `main` is protected: CI green + Matthew's own review before merge.
 
+**Exception: the `backend` workflow has no path filter** (slice 1). A required check that is skipped by a filter never reports, and the pull request then waits forever. So the backend check runs on every pull request, docs-only ones included.
+
 ## 6. Coverage and quality floors
 - Backend `domain/` (state machine, rules): **100 % line coverage** — it is pure logic and small.
 - Backend overall: ≥ 80 %. Firmware host-tested logic: ≥ 80 %. App: widget tests for every state-rendering widget; no coverage number (UI coverage is a poor signal).

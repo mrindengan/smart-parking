@@ -234,7 +234,7 @@ Principle (ADR-007): **a stale answer is worse than an honest "unknown".**
 ```mermaid
 flowchart LR
   subgraph laptop["Matthew's laptop — docker compose up"]
-    api["api (FastAPI, hot reload)"]
+    api["api (FastAPI)"]
     pg[("postgres:16")]
     mos["mosquitto (TLS off locally)"]
   end
@@ -244,6 +244,9 @@ flowchart LR
   api <--> pg
   api <--> mos
 ```
+
+- **The API in Docker has no hot reload.** For daily work, start only the two services in Docker (`docker compose up -d postgres mosquitto`) and run the API on the laptop with `uv run python -m uvicorn app.main:create_app --factory --reload`. `docker compose up --build` (all three) is for checking that the image works.
+- **Ports are laptop-only for now.** Every port is published on `127.0.0.1` (8000 API, 5433 Postgres, 1883 broker), so other devices on the Wi-Fi cannot connect. Postgres is on 5433 because a Windows Postgres service already uses 5432. Opening a port for a phone or a node is decided in M2 and M3.
 
 ### 7.2 Bench lot (free tier, Rp 0/month) — provisional picks
 

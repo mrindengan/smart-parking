@@ -14,4 +14,4 @@ Shape and reasons: `docs/architecture.md` §4. In short:
 - **Contracts first:** a change to an endpoint or MQTT message changes `docs/interfaces.md` and `docs/openapi.yaml` in the same PR.
 - **Python helpers** live in `backend/tools/` and start with `uv run python tools/…`.
 - **Check command**, from `backend/`: `uv run ruff check . && uv run ruff format --check . && uv run python -m pyright && uv run python -m pytest`. Show its output before saying done.
-- **Windows:** start pytest and pyright as `uv run python -m …`, never as their `.exe` launchers. Smart App Control blocks those (os error 4551).
+- **Windows:** start pytest, pyright and uvicorn as `uv run python -m …`, never as their `.exe` launchers. Smart App Control blocks those (os error 4551).
