@@ -37,6 +37,8 @@ Three per slice, plus one for every surprise during the build. Label: **spec gap
 | 24 Dec 2026 | M1-02 | mistake | A `/context` output pasted twice inflated the P3 measurement by about 4.7k. |
 | 24 Dec 2026 | M1-02 | note | One `pytest` run hung for more than 120 s and was stopped. Not seen again, cause unknown. If it recurs, investigate before anything else. |
 | 24 Dec 2026 | M1-02 | preference | Matthew knows the concept but not the link to the syntax. Show the line, then the same line with the values filled in. |
+| 25 Dec 2026 | M1-02 | note | **Exception to SPEC §8** (Matthew's choice): the second read of migration 001 was not on a really different day. It began on 24 Dec at 23:51, nine hours after 001 was written, and ended after midnight in the same sitting. It covered every table and the two lines changed after the review. Signal that this was wrong: a mistake in 001 that a rested reader would have seen. |
+| 25 Dec 2026 | M1-02 | spec gap | The second read, done by trying rows on the real database, found two cases that no document named: a plate with dots counts as another car, and a driver can book with someone else's car. Both go to slice 6 (SPEC §11, items 11 and 12). Next time: for every rule, also try a row that should be refused but is not on the list. |
 
 ## Checks added ("twice = a check")
 

@@ -304,7 +304,7 @@ Routes stay plain `def` (Q2: sync).
 
 ## 11. Open items raised by this slice (to the handover)
 
-1. Slice 4: a sensor message, save the raw event even if the bay update fails, or all or nothing with the broker resending (architecture F4)?
+1. Slice 4: a sensor message, save the raw event even if the bay update fails, or all or nothing with the broker resending (architecture F4)? The same message can also arrive twice, and the database saves both; `seq` starts again at every boot, so it cannot be a unique key.
 2. Slice 6: the counting rule ("at most 3 upcoming") needs code with a row lock.
 3. Slice 5 or M5: Row Level Security as a second wall (Supabase skill `security-rls-basics`).
 4. M5: a least-privilege database user for the app (skill `security-privileges`); Supabase's Postgres version and `btree_gist` (`select name from pg_available_extensions`); psycopg's production install form (its docs prefer a locally built one).
@@ -314,6 +314,8 @@ Routes stay plain `def` (Q2: sync).
 8. Slice 4 (the first real writers): U3 finds `.commit(` only; also catch `engine.begin()` and `session.begin()` outside `app/db/session.py`, without flagging tests.
 9. Slice 3 review: the test guard does not see an expected answer on its own line inside a multi-line `assert`, or a row written inside `@pytest.mark.parametrize`.
 10. Own small pull request (needs the label): test C6 misses `# isort: off` and `skip_file`, `# ruff : disable[...]`, `# fmt: off` and `skip`.
+11. Slice 6: the database accepts a plate with other signs, such as `D.1003.TST`, so one car could be registered twice (seen live in the second read of migration 001; K16 and FR-ACC-04 name only spaces and hyphens). The API must refuse anything except letters and digits after cleaning; then decide whether the database refuses it too (migration 002).
+12. Slice 6: the database accepts a booking with another driver's car, and that car's owner then cannot book (seen live in the same read; FR-RES-02 does not name this check). The API must refuse a vehicle that is not the driver's own.
 
 ## 12. Decisions of this slice (all provisional, P-1)
 
