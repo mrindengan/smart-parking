@@ -4,6 +4,9 @@ name: backend
 # so that it can be made a required check on main (SPEC rule D2).
 on:
   pull_request:
+    # The label events re-run the test guard when "test-change-approved" is added or removed.
+    # The other three are GitHub's defaults; listing any type replaces them, so they are named.
+    types: [opened, synchronize, reopened, labeled, unlabeled]
   push:
     branches: [main]
 
@@ -14,6 +17,24 @@ jobs:
   backend:
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    # The same major version as docker-compose.yml (a test checks it).
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          # Not a secret: this database exists only while the job runs.
+          POSTGRES_PASSWORD: ci-throwaway
+          POSTGRES_DB: smart_parking
+        ports:
+          - 5432:5432
+        # The steps start only when Postgres answers.
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      DATABASE_URL: postgresql+psycopg://postgres:ci-throwaway@127.0.0.1:5432/smart_parking
     defaults:
       run:
         working-directory: backend
@@ -22,6 +43,8 @@ jobs:
         with:
           # No later step needs to push, so do not leave the GitHub token on disk.
           persist-credentials: false
+          # The whole history: the test guard compares with main.
+          fetch-depth: 0
       - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
         with:
           version: "0.13.16"
@@ -32,3 +55,17 @@ jobs:
       - run: uv run ruff format --check .
       - run: uv run python -m pyright
       - run: uv run python -m pytest
+      # Last, and also after a red step, so both results are seen. An existing test may be changed
+      # only when Matthew adds the label "test-change-approved" (SPEC m1-02, rules T2 and T3).
+      - name: test guard
+        if: always() && github.event_name == 'pull_request'
+        working-directory: .
+        env:
+          APPROVED: ${{ contains(github.event.pull_request.labels.*.name, 'test-change-approved') }}
+          TEST_GUARD_BASE: origin/main
+        run: |
+          if [ "$APPROVED" = "true" ]; then
+            echo "test change approved by label"
+          else
+            bash .claude/hooks/test-guard.sh --all
+          fi

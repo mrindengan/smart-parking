@@ -775,12 +775,12 @@ components:
         label: { type: string }
         kind: { type: string, enum: [car, motorcycle, disabled] }
         state: { $ref: "#/components/schemas/BayStateEnum" }
-        occupied: { type: boolean }
+        occupied: { type: [boolean, "null"], description: "null while the bay is unknown and has had no input yet (also source and confidence)" }
         overstay: { type: boolean, description: the booked car is still here after its booking plus overstay grace (ADR-012) }
         reservation_id: { type: [string, "null"], format: uuid }
         since: { type: string, format: date-time }
-        source: { type: string, enum: [sensor, camera, manual, reservation] }
-        confidence: { type: number, minimum: 0, maximum: 1 }
+        source: { type: [string, "null"], enum: [sensor, camera, manual, reservation, null] }
+        confidence: { type: [number, "null"], minimum: 0, maximum: 1 }
         sv: { type: integer, description: state version; increments on every change }
     Override:
       type: object

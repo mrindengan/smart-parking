@@ -166,6 +166,8 @@ Device     { id, lot_id, role, status, fw, last_heartbeat_at, rssi?, bays: [{cha
 Problem    { type, title, status, detail?, instance?, code, errors?: [{field, message}] }
 ```
 
+In `BayState`, the fields `occupied`, `source` and `confidence` are always sent, but each is `null` while a bay is `unknown` and has had no input yet.
+
 ## E. Change control
 - Any change to a payload shape or topic = PR that touches this file **and** `openapi.yaml` **and** the affected tests; the generated Dart client is regenerated in the same PR (NFR-TST-03).
 - Adding optional fields: minor, same version. Removing/renaming/retyping: bump `v` (MQTT) or `/v1`→`/v2` (REST).

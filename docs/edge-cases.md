@@ -53,7 +53,7 @@
 - **v1:** the app read the existing bookings, found no overlap, then saved. Two phones doing this together both succeed. The admin screen code even had a "resolve double booking" function.
 - **Check next time:** what if this request runs twice at the same time? Does the database itself refuse the second one?
 - **Example:** WHEN two drivers book the same bay and time at the same moment, THEN exactly one gets it and the other gets 409 `bay_overlap`.
-- **v2:** the overlap rule exists (FR-RES-02). **Open:** how the database enforces it when both arrive together (slice 2 schema, slice 6).
+- **v2:** the overlap rule exists (FR-RES-02). The database enforces it (slice 2): an exclusion rule on the bay's time range saves only one of the two (the other is refused, or now and then gets a deadlock error), and a unique rule stops one car from holding two bookings. The 409 answer, for both errors, is slice 6.
 
 **EC-7 Extending a booking has its own cases**
 - **v1:** three mistakes. (a) The check only asked whether the new end falls *inside* another booking, so extending past a whole booking was allowed. (b) The new end was not copied to the bay's own list, so later bookings were checked against the old end. (c) Extending was refused when the bay was "not available", which is always true once the driver has parked there.
@@ -91,7 +91,7 @@
 - **v1:** "checked in" was saved on the *user*, but the missed-check-in rule looked for it on the *booking*, where nothing ever wrote it. The rule worked only by accident, because check-in also broke the time field (EC-5). After an automatic check-out, the bay was free and the user was still "checked in".
 - **Check next time:** if step 2 of 3 fails, what is left? Is there one place where this fact lives?
 - **Example:** WHEN saving fails halfway through a check-in, THEN nothing of it is saved.
-- **v2:** one door for every bay change, and `bay_state` can be rebuilt (architecture §4, FR-OCC-08). **Open:** all steps of one action in one database transaction (slices 4 and 6).
+- **v2:** one door for every bay change, and `bay_state` can be rebuilt (architecture §4, FR-OCC-08). Every write goes through `unit_of_work`, the only place that commits, so an action is saved completely or not at all (slice 2). **Open:** for a sensor message, whether the raw event is kept when the bay update fails (slice 4).
 
 ### People
 

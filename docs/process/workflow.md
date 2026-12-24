@@ -55,7 +55,7 @@ Rule of thumb: *decide in the Project, build in Claude Code, commit in your term
 
 Steps 1–3 and 14–15 are short. Step 7 is where the time goes. Step 8 is the accuracy guard; never skip it on backend logic. The reviewer also checks the docs checklist (interfaces, openapi, decisions, milestone status); there is no docs-reminder hook (ADR-013).
 
-**The check command** (the same in CI, ADR-013 E3): `uv run ruff check` → `uv run ruff format --check` → `uv run python -m pyright` → `uv run python -m pytest` (the `python -m` form because Smart App Control blocks the `.exe` launchers on this laptop, W-4; it works the same on Linux). Pyright is the type checker; VS Code's Pylance uses the same engine, so the editor and the check show the same errors.
+**The check command** (the same in CI, ADR-013 E3): `uv run ruff check` → `uv run ruff format --check` → `uv run python -m pyright` → `uv run python -m pytest` (the `python -m` form because Smart App Control blocks the `.exe` launchers on this laptop, W-4; it works the same on Linux). Pyright is the type checker; VS Code's Pylance uses the same engine, so the editor and the check show the same errors. From slice 2, Postgres must be running first: `docker compose up -d postgres` in `backend/`.
 
 ### 2a. Planning a slice (from 19 Dec 2026; on trial in slices 1–3)
 

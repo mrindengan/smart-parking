@@ -266,3 +266,42 @@ def test_c6_every_python_file_in_backend_has_a_reason_for_each_suppression() -> 
     assert problems == [], "suppression without '# why: <reason>' at: " + ", ".join(
         problems
     )
+
+
+# --- U3: only app/db/session.py commits ---------------------------------------------------------
+
+THE_ONE_THAT_COMMITS = "app/db/session.py"
+
+
+def commit_calls(source: str) -> list[int]:
+    """Line numbers of `.commit(` calls; the words inside a string or comment do not count."""
+    words = [
+        token
+        for token in tokenize.generate_tokens(io.StringIO(source).readline)
+        if token.type in (tokenize.NAME, tokenize.OP)
+    ]
+    return [
+        name.start[0]
+        for dot, name, bracket in zip(words, words[1:], words[2:], strict=False)
+        if (dot.string, name.string, bracket.string) == (".", "commit", "(")
+    ]
+
+
+def test_u3_a_commit_call_is_found_with_its_line() -> None:
+    source = 'db.commit()\nTEXT = "db.commit()"  # db.commit()\n(db\n .commit())\n'
+
+    assert commit_calls(source) == [1, 4]
+
+
+def test_u3_no_python_file_but_session_py_commits() -> None:
+    problems: list[str] = []
+    for path in sorted(BACKEND.rglob("*.py")):
+        name = path.relative_to(BACKEND).as_posix()
+        if name.startswith(".venv/") or name == THE_ONE_THAT_COMMITS:
+            continue
+        for line in commit_calls(path.read_text(encoding="utf-8")):
+            problems.append(f"{name}:{line}")
+
+    assert problems == [], "write through unit_of_work, not .commit(): " + ", ".join(
+        problems
+    )
