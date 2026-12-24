@@ -78,6 +78,8 @@ Path filters keep PRs fast. `main` is protected: CI green + Matthew's own review
 
 **Exception: the `backend` workflow has no path filter** (slice 1). A required check that is skipped by a filter never reports, and the pull request then waits forever. So the backend check runs on every pull request, docs-only ones included.
 
+**Since slice 2** the `backend` job has a `postgres:16` service, because the database rules are tested against a real Postgres of the same major version as Compose. Its last step, **test guard** (pull requests only), is red when an existing `assert`, `pytest.raises`, `def test_` line, or a line of a table or capitals constant in `tests/` is changed or removed, or a skip is added. The label `test-change-approved` lets such a change pass.
+
 ## 6. Coverage and quality floors
 - Backend `domain/` (state machine, rules): **100 % line coverage** — it is pure logic and small.
 - Backend overall: ≥ 80 %. Firmware host-tested logic: ≥ 80 %. App: widget tests for every state-rendering widget; no coverage number (UI coverage is a poor signal).

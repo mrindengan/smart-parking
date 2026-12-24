@@ -9,14 +9,58 @@ from collections.abc import Iterator
 
 import pytest
 from fastapi.testclient import TestClient
+from sqlalchemy import Engine, text
+from sqlalchemy.engine import URL
 
 from app.main import create_app
+from app.settings import Settings
+
+# Port 1: nothing listens there, so these tests need no Postgres and no backend/.env.
+NOTHING_ANSWERS = "postgresql+psycopg://postgres:x@127.0.0.1:1/smart_parking"
+# The 5000 makes Postgres wait until each connection has really ended.
+END_EVERY_OTHER_CONNECTION = (
+    "SELECT pg_terminate_backend(pid, 5000) FROM pg_stat_activity "
+    "WHERE datname = current_database() AND backend_type = 'client backend' "
+    "AND pid <> pg_backend_pid()"
+)
 
 
 @pytest.fixture
 def client() -> Iterator[TestClient]:
-    with TestClient(create_app()) as client:
+    with TestClient(create_app(Settings(database_url=NOTHING_ANSWERS))) as client:
         yield client
+
+
+@pytest.fixture
+def client_with_database(database_url: URL) -> Iterator[TestClient]:
+    address = database_url.render_as_string(hide_password=False)
+    with TestClient(create_app(Settings(database_url=address))) as client:
+        yield client
+
+
+def test_a8_after_a_database_restart_the_next_call_still_says_true(
+    client_with_database: TestClient, engine: Engine
+) -> None:
+    assert client_with_database.get("/healthz").json()["db"] is True
+    # What a restart does to the connections the app keeps for reuse: Postgres ends them.
+    with engine.connect() as db:
+        db.execute(text(END_EVERY_OTHER_CONNECTION))
+
+    assert client_with_database.get("/healthz").json()["db"] is True
+
+
+def test_a6_a_reachable_database_gives_db_true(
+    client_with_database: TestClient,
+) -> None:
+    response = client_with_database.get("/healthz")
+
+    assert response.status_code == 200
+    assert response.json() == {
+        "status": "degraded",
+        "db": True,
+        "broker": False,
+        "last_event_age_s": None,
+    }
 
 
 def test_a1_nothing_connected_gives_degraded(client: TestClient) -> None:

@@ -21,12 +21,29 @@ Three per slice, plus one for every surprise during the build. Label: **spec gap
 | 22 Dec 2026 | M1-01 | spec gap | SPEC §9 "test guard" proof, after the merge: the guard stopped Claude when an `assert` line was weakened, but did **not** notice when an expected answer in the table of cases was changed (`(True, False, "degraded")` to `"ok"`). It checks only lines with `assert`, `pytest.raises` and `def test_`; our test pattern keeps the expected answers in data. **Open:** Matthew decides whether the guard should also watch data tables (the guard's own comment calls its definition provisional; editing `.claude/hooks/` asks first). Until then the reviewer and `git diff main -- backend/tests` are the check for table changes. |
 | 22 Dec 2026 | M1-01 (after the merge) | note | **Workflow check** against the latest Claude Code docs and blog (Matthew asked): our workflow holds up (spec first, tests before code, a short `CLAUDE.md`, one fresh reviewer round, hard rules in hooks and CI). Eight points to reconsider, BP-1 to BP-8, in a private digest. **A likely explanation of the ask-rule gap above (not proved):** a rule path that starts with `./` is relative to the session's *current folder*, while a bare name matches at any depth. Our deny rule `Read(.env)` is bare and worked; our ask rules start with `./`, and the session's folder switched between the repo root and `backend/`. Next time: prove an ask rule in Accept edits mode, from both folders, before relying on it. |
 | 22 Dec 2026 | M1-02 (planning) | preference | Matthew: "it is already planned" is never a reason, and "easier" or "better for learning" are not main reasons. Order: the need → what production teams do and why → the fit for this project's users and usage. Learning may only break a tie, labelled as such. Applied at once: one recommendation changed (migration 001 gets only milestone 1 columns) and one gained a production argument for the other option (laptop and CI can drift, fixed by a version test). Now in `CLAUDE.md` (working style). |
+| 24 Dec 2026 | M1-02 | lesson 1 of 3 | Planting a mistake showed how thin the guard can be: of 104 rule tests, exactly one caught "active bookings no longer block". Next time: break the most important rule on purpose during review and count what goes red. |
+| 24 Dec 2026 | M1-02 | lesson 2 of 3 | Running it by hand found what the tests did not (a dead connection after a Postgres restart, a wrong password). Next time: the by-hand rows include a restart and a wrong setting. |
+| 24 Dec 2026 | M1-02 | lesson 3 of 3 | The reviewer found 10 things, mostly by asking what a check does **not** catch, what happens at the same moment, and whether the running thing is the current code. Next time: use those three questions for the prediction. |
+| 24 Dec 2026 | M1-02 | spec gap | Smart App Control blocked the unsigned library inside `psycopg[binary]`; the driver silently used PostgreSQL's library instead and Windows showed a pop-up. Chosen: the user variable `PSYCOPG_IMPL=python` on the laptop. |
+| 24 Dec 2026 | M1-02 | spec gap | After a Postgres restart the first `/healthz` said `db: false`. Added A8: `pool_pre_ping`, test first. |
+| 24 Dec 2026 | M1-02 | spec gap | A wrong password failed with the "Postgres is not reachable" message. Added the password sentence to T1. |
+| 24 Dec 2026 | M1-02 | spec gap | The local-only guard read the host but not the settings after `?` or `PGHOSTADDR`, so it could accept an address that connects elsewhere. Now both are refused. |
+| 24 Dec 2026 | M1-02 | spec gap | "The second booking waits and is refused" was seen once and written as a rule. 300 races showed a deadlock error now and then. Next time: a claim about two things at once needs many runs, not one. |
+| 24 Dec 2026 | M1-02 | spec gap | The database accepted the same email in other capitals and an empty plate; a second seed did not restore switched-off or deleted test rows. All fixed before 001 was frozen. |
+| 24 Dec 2026 | M1-02 | mistake | A shared test setup forced 7 tests that need no database to use Postgres. |
+| 24 Dec 2026 | M1-02 | mistake | The one-line "not reachable" message was printed under a long driver traceback; the by-hand check searched for the message only and did not see it. Next time: read the whole output. |
+| 24 Dec 2026 | M1-02 | mistake | The test guard missed constants written as `A, B = ...` (reviewer). Fixed with a guard test. |
+| 24 Dec 2026 | M1-02 | mistake | Claude ran the guard from `backend/` and got a false alarm; it runs from the repo root. |
+| 24 Dec 2026 | M1-02 | mistake | A `/context` output pasted twice inflated the P3 measurement by about 4.7k. |
+| 24 Dec 2026 | M1-02 | note | One `pytest` run hung for more than 120 s and was stopped. Not seen again, cause unknown. If it recurs, investigate before anything else. |
+| 24 Dec 2026 | M1-02 | preference | Matthew knows the concept but not the link to the syntax. Show the line, then the same line with the values filled in. |
 
 ## Checks added ("twice = a check")
 
 | Date | Mistake seen twice | Check added (ruff setting, test or rule line) |
 |---|---|---|
 | 22 Dec 2026 | Claude wrote a Bash command whose text the Git guard blocks (S4-2, S1-3; three times in slice 1) | **Added:** one line in `CLAUDE.md` (Git section): "Never put Git command text in a Bash command, not even inside `echo`: the Git guard blocks it. Write notes with the Write tool." (Matthew asked Claude to handle the waiting items, 22 Dec.) No program check is possible: the guard itself is the check, and this line prevents the wasted attempt |
+| 24 Dec 2026 | The test guard did not see a changed expected answer (M1-01: in a table; M1-02: in `A, B = ...`) | **Added:** guard test "one of two constants on a line" in `.claude/hooks/test-test-guard.sh` |
 
 ## Review comparison
 
@@ -35,6 +52,7 @@ Write the prediction before reading the reviewer's report.
 | Date | Slice | My three predictions | Reviewer saw, I missed | I saw, reviewer missed |
 |---|---|---|---|---|
 | 22 Dec 2026 | M1-01 | "I don't know what to look for in syntax, resource use or latency. I judge by running the app." (Matthew) | A way around rule C6 (spelling); the test pattern that skips startup code; the "done" mark set too early; `/docs`, `/redoc`, `/openapi.json` are public; the checkout token stays on disk; Compose has no project name | The ask rules did not act in Accept edits mode; the `/healthz/` redirect (the reviewer mentioned it only as a side note after probing); the real Docker and port behaviour (the reviewer could not run Docker); the two action hashes (the reviewer could not check them) |
+| 24 Dec 2026 | M1-02 | "I had no idea." (Matthew) | Deadlock instead of refusal; guard misses `A, B = ...`; C6 spellings; U3 misses `engine.begin()`; a changed default unnoticed; odd emails and plates; seed does not restore; `PGHOSTADDR`; old API container; open docs. Not re-reviewed: the fixes made after this round, including two lines of migration 001 | Nothing (the `?host=` hole in the local-only guard was found by Claude in step 3) |
 
 ## Provisional decisions of slice 1
 
@@ -53,3 +71,17 @@ Everything here is provisional: Matthew keeps it until he has lived with it (thi
 | Routes are plain `def`, not `async def` | `backend/app/obs/health.py` | slice 2 (S5-3) | the database driver needs `async` |
 | The test guard weakens-check covers `assert`, `pytest.raises` and `def test_` lines only | `.claude/hooks/test-guard.sh` (ADR-013 C) | slice 2 (first new tests copy the table pattern) | a table value is changed and the guard stays silent (seen on 22 Dec) |
 | Tests use a `client` fixture with `with` | `backend/tests/contract/test_healthz.py` | slice 2 (first startup code) | a test needs an app without startup code |
+
+## Provisional decisions of slice 2
+
+Q1 to Q17 with checkpoints and signals are in `docs/specs/m1-02-schema/SPEC.md` §12. These came up during the build and review:
+
+| Decision | Where it lives | Checkpoint | Signal that it is wrong |
+|---|---|---|---|
+| `PSYCOPG_IMPL=python` on the laptop (PostgreSQL's library); Docker and CI use the bundled one | Windows user variable, `README.md` | M5 | tests differ between laptop and CI, or a PostgreSQL update or uninstall stops the start |
+| `actor_user_id` has no foreign key | `models.py` (event, audit log) | first slice that writes the audit log | an entry names a user nobody can identify |
+| `audit_log.before` and `after` may be empty; event `payload` defaults to `{}` | `models.py` | slice 4; first audit slice | code has to tell "empty" from "missing" |
+| `CREATE EXTENSION btree_gist` without `IF NOT EXISTS` | migration 001 | M5 (Supabase) | the upgrade fails because the extension is already there |
+| The local-only guard refuses every setting after `?`, and `PGHOSTADDR` and `PGSERVICE` | `backend/app/db/local.py` | M5 | a real local setup needs one of them |
+| Alembic's check also compares database defaults | `migrations/env.py` | first migration 002 | false "models disagree" failures |
+| The guard compares table lines in order | `.claude/hooks/test-guard.sh` | slice 3 review | false alarms from reordered or rewrapped rows; two swapped values go unnoticed |

@@ -19,6 +19,40 @@ def test_unknown_event():
         next_state("free", "x")
 PY
 printf 'def f():\n    assert True\n' > "$r/backend/app/logic.py"
+# Expected answers kept in data: a table of rows and constants with capitals names.
+cat > "$r/backend/tests/test_table.py" <<'PY'
+"""A docstring with a line that looks like a constant:
+NOT_A_CONSTANT = 1
+"""
+
+import pytest
+
+ONLY_A = {"A"}
+FIRST, SECOND = 1, 2
+
+CASES = [
+    (True, False, "degraded"),
+    pytest.param(
+        "one [",
+        ONLY_A,
+        id="first",
+    ),
+    pytest.param(
+        "two",
+        ONLY_A,
+        id="second",
+    ),
+]
+
+TEXT = """\
+a line inside a long string
+"""
+
+
+def test_table():
+    value = 1
+    assert value == 1
+PY
 g init -q && g checkout -q -b main && g add -A && g commit -q -m base && g checkout -q -b feat
 original=$(cat "$r/backend/tests/test_bay.py")
 t="$r/backend/tests/test_bay.py"
@@ -78,6 +112,31 @@ printf '%s\n' "${original/occupied_unverified/free}" > "$t"
 msg=$(json "$t" | bash "$here/test-guard.sh" 2>&1)
 if [[ $msg == *'occupied_unverified'* && $msg == *'ask Matthew'* ]]; then pass=$((pass+1)); echo "ok    message names the old line and the rule"
 else fail=$((fail+1)); echo "WRONG message: $msg"; fi
+printf '%s\n' "$original" > "$t"
+tab="$r/backend/tests/test_table.py"
+table=$(cat "$tab")
+edit() { printf '%s\n' "$table" | sed "$1"; } # the table file with one sed edit
+on_table() { # $1 expected, $2 name, $3 new content of test_table.py
+  printf '%s\n' "$3" > "$tab"
+  json "$tab" | bash "$here/test-guard.sh" 2>/dev/null
+  result "$1" $? "table: $2"
+  printf '%s\n' "$table" > "$tab"
+}
+on_table allow "unchanged"                        "$table"
+on_table allow "a new row"                        "$(edit 's/^    (True, False, "degraded"),$/&\n    (False, False, "degraded"),/')"
+on_table allow "a new constant"                   "$table
+ONLY_B = {\"B\"}"
+on_table allow "a local value in a test changed"  "$(edit 's/value = 1/value = 1 + 0/')"
+on_table allow "a docstring line changed"         "$(edit 's/^NOT_A_CONSTANT = 1/NOT_A_CONSTANT = 2/')"
+on_table block "expected value in a row changed"  "$(edit 's/"degraded"/"ok"/')"
+on_table block "own line of a multi-line row"     "$(edit '0,/        ONLY_A,/s//        ONLY_B,/')"
+on_table block "a row removed"                    "$(edit '/"two",/,/id="second",/d')"
+on_table block "a constant changed"               "$(edit 's/^ONLY_A = .*/ONLY_A = {"B"}/')"
+on_table block "one of two constants on a line"   "$(edit 's/^FIRST, SECOND = 1, 2/FIRST, SECOND = 1, 3/')"
+on_table block "a long string constant changed"   "$(edit 's/^a line inside/another line inside/')"
+on_table block "Windows line endings and a change" "$(edit 's/"degraded"/"ok"/' | sed 's/$/\r/')"
+printf '%s\n' "$(edit 's/"degraded"/"ok"/')" > "$tab"; all block "a table was changed without the hook (Bash edit)"
+
 echo "---"
 echo "passed: $pass   wrong: $fail"
 [ "$fail" = 0 ]

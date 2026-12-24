@@ -74,6 +74,7 @@ Where each THEN comes from: **(Qn)** = Matthew's answer in the grilling, 22 Dec;
 | A4, A5 | unchanged from slice 1 | unchanged | tests (existing, unchanged) |
 | A6 | Postgres runs and the app has the test database's address | `"db": true`; `status` stays `degraded`, because `broker` is still false (Q7) | test (new, with its **own** fixture, F7) |
 | A7 | the Postgres container is stopped while the API runs | `/healthz` still answers 200, within about 2 seconds, with `"db": false` (Q7) | by hand |
+| A8 | Postgres was restarted while the API runs, so the API holds a dead connection | the next call still answers `"db": true` (added 24 Dec, seen by hand at A7; Matthew's word) | test |
 
 The database check is `SELECT 1` with a connect timeout of 2 seconds; only a connection error (`sqlalchemy.exc.OperationalError`) means `false`, so no catch-all `except` is needed (F20).
 
@@ -84,7 +85,7 @@ The database check is `SELECT 1` with a connect timeout of 2 seconds; only a con
 | M1 | `upgrade head` runs on an empty database | the tables are **exactly** the 13 of §4.2 plus `alembic_version`, and each table's columns are exactly those of §4.2: the test holds the explicit list (Q1, F18) | test, and the Verify by hand |
 | M2 | `downgrade -1` runs after that | none of the 13 tables and no `btree_gist` remain; `upgrade head` builds everything again | test, and the Verify by hand |
 | M3 | `upgrade head` runs on a database that is already up to date | `alembic_version` is unchanged and a snapshot of the schema (columns from `information_schema`, rules from `pg_constraint`, indexes from `pg_indexes`) is identical before and after (accepted, F18) | test |
-| M4 | a model in `app/db/models.py` changes without a new migration | a test fails, saying that the models and the migrations disagree (Alembic's `check`) (accepted). **Known blind spot:** Alembic's check does not see changed `CHECK` rules or the exclusion rule; those are covered by K-tests and by reading the migration (F18) | test; seen red once by adding a column to a model on purpose, then undone |
+| M4 | a model in `app/db/models.py` changes without a new migration | a test fails, saying that the models and the migrations disagree (Alembic's `check`) (accepted). **Known blind spot:** Alembic's check does not see changed `CHECK` rules, the exclusion rule, or the `WHERE` of a partial unique index; those are covered by K-tests and by reading the migration (F18; the last one and comparing database defaults added 24 Dec, found in review) | test; seen red once by adding a column to a model on purpose, then undone |
 | M5 | the tests connect to a Postgres whose major version is not 16 | a test fails and names both versions (Q3) | a small function `major_version(server_version_num)` tested with a table of numbers (160004 → 16, 170002 → 17), plus one live call (F18) |
 
 **Rule K: the database itself refuses bad rows.** One table of cases; the THEN is "refused" (an integrity error from Postgres, or a Python error for K13) or "accepted".
@@ -106,8 +107,8 @@ The database check is `SELECT 1` with a connect timeout of 2 seconds; only a con
 | K13 | code tries to save a time without a time zone (a "naive" `datetime`) | refused in Python, before it reaches the database, with an error that says the time needs a time zone (accepted; EC-5) |
 | K14 | a fixed word that is not on its list, for example status `booked` or state `busy` | refused (F17) |
 | K15 | `device_bay.channel` 8, or `bay_state.confidence` 1.5 | refused (F17) |
-| K16 | a plate that is not normalised, for example `d 1234-abc` | refused by the database (`plate = upper(plate)` and no space or hyphen); normalising is the code's job (slice 6), the database is the backstop (F17) |
-| K17 | a driver whose account was deleted (`deleted_at` set) signs up again with the same email | accepted: email is unique only among accounts that are not deleted (F17, Matthew's word in Q15) |
+| K16 | a plate that is not normalised, for example `d 1234-abc` | refused by the database (not empty, `plate = upper(plate)`, no space, tab or hyphen; empty and tab added 24 Dec, found in review); normalising is the code's job (slice 6), the database is the backstop (F17) |
+| K17 | a driver whose account was deleted (`deleted_at` set) signs up again with the same email | accepted: email is unique only among accounts that are not deleted (F17, Matthew's word in Q15). Capitals do not count: a living account `one@…` refuses `One@…` (Q17) |
 
 The overlap rule is proved with rows in sequence. Postgres's waiting behaviour for two at the same moment is its documented guarantee (manual §8.17.10), shown live on 22 Dec; no timing-based test, because timing tests are flaky.
 
@@ -124,8 +125,8 @@ The overlap rule is proved with rows in sequence. Postgres's waiting behaviour f
 | # | WHEN | THEN |
 |---|---|---|
 | S1 | the seed runs on a migrated database | `SELECT count(*) FROM bay` = 4; also 1 tenant, 1 lot "Bench", 1 device `nd-0001` with channels 0 to 3 sensing B1 to B4, 2 drivers with 1 vehicle each, 1 owner, 1 staff (`docs/test-plan.md` §4) |
-| S2 | the seed runs twice | still exactly 4 bays and the same fixture rows; rows that are not fixtures are untouched; **existing `bay_state` rows are never overwritten**, so `sv` is never reset (F12) |
-| S3 | `DATABASE_URL` points to a host other than `127.0.0.1`, `localhost`, `::1` or `postgres` (the Compose service) | the seed refuses before writing anything, and the message names the host |
+| S2 | the seed runs twice | still exactly 4 bays and the same fixture rows; rows that are not fixtures are untouched; **existing `bay_state` rows are never overwritten**, so `sv` is never reset (F12). A fixture that was switched off, deleted or given admin rights is put back (added 24 Dec, found in review; Matthew's word) |
+| S3 | `DATABASE_URL` points to a host other than `127.0.0.1`, `localhost`, `::1` or `postgres` (the Compose service) | the seed refuses before writing anything, and the message names the host. The same for an address with any setting after `?`, which can overrule the host; the message names the setting, never its value. The same when the machine has `PGHOSTADDR` or `PGSERVICE` set (added 24 Dec, found in review; Matthew's word) |
 | S4 | the seed creates a bay | its `bay_state` row has state `unknown`, `occupied`, `source` and `confidence` empty, `sv` 0 |
 | S5 | a vehicle that is not a fixture already holds a fixture's plate (or a user holds a fixture's email) | the seed stops before writing anything, and names the plate or email (F12) |
 
@@ -145,7 +146,7 @@ There is **no default address**.
 
 | # | WHEN | THEN | Proved by |
 |---|---|---|---|
-| T1 | Postgres is not reachable and `pytest` runs | every database test fails with the same one-line message: "Postgres is not reachable at <host>:<port>. Start it with `docker compose up -d postgres`." The tests that need no database run normally. Nothing is reported as skipped | by hand, once |
+| T1 | Postgres is not reachable and `pytest` runs | every database test fails with the same one-line message: "Postgres is not reachable at <host>:<port>. Start it with `docker compose up -d postgres`. If it is already running, check the password in backend/.env." (second sentence added 24 Dec: a wrong password fails the same way; Matthew's word) The tests that need no database run normally. Nothing is reported as skipped | by hand, once |
 | T2 | a pull request changes or removes an existing `assert`, `pytest.raises` or `def test_` line, or adds a skip | the CI step "test guard" is red and the merge is blocked | by hand, once, on a throwaway branch after part B is merged (P5) |
 | T3 | Matthew adds the label `test-change-approved` to that pull request | the step passes and prints "test change approved by label" | same throwaway branch |
 | T4 | in a `tests/` file, a line on `main` that is **inside a module-level list whose name is in capitals** (from `CASES… = [` to the closing `]`), or **a module-level assignment to a capitals name** (such as `ONLY_TID251 = {"TID251"}`), is changed or removed | the guard reports it, in the hook and in CI. This covers multi-line rows, where the expected answer sits on its own line (F8, seen in `test_code_rules.py`) | guard tests in `.claude/hooks/test-test-guard.sh`, written first and seen red |
@@ -210,9 +211,9 @@ There is **no default address**.
 | `bay` | `id`, `tenant_id`, `lot_id`, `label`, `kind` (`car` / `motorcycle` / `disabled`), `is_active` (default true) | (`lot_id`, `tenant_id`) → `lot`; unique (`lot_id`, `label`) (K9) |
 | `device` | `id` text, `tenant_id`, `lot_id`, `role` (`sensor` / `indicator` / `both`), `firmware_version` (nullable), `last_heartbeat_at` (nullable), `status` (`provisioned` / `online` / `offline` / `disabled`) | (`lot_id`, `tenant_id`) → `lot` |
 | `device_bay` | `device_id`, `bay_id`, `tenant_id`, `channel` (0 to 7, K15), `function` (`sense` / `indicate`) | primary key (`device_id`, `channel`, `function`) (K10); (`device_id`, `tenant_id`) → `device`; (`bay_id`, `tenant_id`) → `bay` |
-| `app_user` | `id` text, `email`, `display_name`, `is_platform_admin` (default false), `deleted_at` (nullable) | unique `email` where `deleted_at` is null (K17). Not building-owned: one driver account works in any building |
+| `app_user` | `id` text, `email`, `display_name`, `is_platform_admin` (default false), `deleted_at` (nullable) | unique `lower(email)` where `deleted_at` is null (K17, Q17); the email is stored as typed. Not building-owned: one driver account works in any building |
 | `tenant_operator` | `user_id`, `tenant_id`, `role` (`owner` / `staff`) | primary key (`user_id`, `tenant_id`) |
-| `vehicle` | `id`, `owner_user_id`, `plate` (normalised: uppercase, no spaces or hyphens), `plate_display` (as typed), `kind` (`car` / `motorcycle`), `colour` (nullable), `deleted_at` (nullable) | unique `plate` where `deleted_at` is null (K12); `CHECK` that `plate` is normalised (K16). Not building-owned |
+| `vehicle` | `id`, `owner_user_id`, `plate` (normalised: uppercase, no spaces or hyphens), `plate_display` (as typed), `kind` (`car` / `motorcycle`), `colour` (nullable), `deleted_at` (nullable) | unique `plate` where `deleted_at` is null (K12); `CHECK` that `plate` is normalised and not empty (K16). Not building-owned |
 | `reservation` | `id`, `tenant_id`, `bay_id`, `vehicle_id`, `user_id`, `starts_at`, `ends_at`, `blocked_until` (end plus the gap, saved per booking, ADR-012), `status` (`pending` / `active` / `completed` / `cancelled` / `missed` / `expired`) | `starts_at < ends_at <= blocked_until` (K7); (`bay_id`, `tenant_id`) → `bay`; **exclusion rule** `EXCLUDE USING gist (bay_id WITH =, tstzrange(starts_at, blocked_until, '[)') WITH &&) WHERE (status IN ('pending', 'active'))` (K1 to K3); **unique `vehicle_id` where status in (`pending`, `active`)** (K4). No `checked_in_at` column: the API derives it from `check_in`, so the fact is stored once (EC-9) |
 | `check_in` | `id`, `tenant_id`, `reservation_id`, `bay_id`, `kind` (`in` / `out`), `method` (`qr` / `app` / `staff`), `at` | (`reservation_id`, `tenant_id`) → `reservation`; (`bay_id`, `tenant_id`) → `bay` |
 | `occupancy_event` | `id`, `tenant_id`, `bay_id`, `occupied`, `source` (`sensor` / `camera` / `manual` / `reservation`), `device_id` (nullable), `device_seq` (nullable; the MQTT `seq`), `actor_user_id` (nullable), `device_ts` (nullable), `received_at`, `payload` jsonb | (`bay_id`, `tenant_id`) → `bay`; (`device_id`, `tenant_id`) → `device`; index (`bay_id`, `received_at`) |
@@ -286,7 +287,7 @@ Routes stay plain `def` (Q2: sync).
 | # | Proof |
 |---|---|
 | P1 | The panel shows **Manual** at the start of part B (F16). Every edit and command of part B is approved by Matthew |
-| P2 | Under Smart App Control: `uv run python -m alembic --help` runs, and `uv run python -c "import psycopg; print(psycopg.pq.__impl__)"` prints `binary` (F19). If either is blocked: stop and ask |
+| P2 | Under Smart App Control: `uv run python -m alembic --help` runs, and `uv run python -c "import psycopg; print(psycopg.pq.__impl__)"` prints `binary` (F19). If either is blocked: stop and ask. **Result, 24 Dec:** Smart App Control blocks the library inside `psycopg[binary]` (3.3.11 and 3.3.10). Matthew chose to keep the packages and set the Windows user variable `PSYCOPG_IMPL=python`: the driver runs in `python` mode with the `libpq` of PostgreSQL 18, and nothing is blocked. CI and Docker (Linux) keep the bundled library |
 | P3 | `/context` after the Supabase skill: its real cost is recorded in `docs/process/claude-code-setup.md` §4.5 |
 | P4 | M4 seen red once (a column added to a model without a migration), then undone |
 | P5 | T2 and T3 on a throwaway branch after part B is merged (the guard compares with `main`), as in slice 1 §9 |
@@ -297,7 +298,7 @@ Routes stay plain `def` (Q2: sync).
 - **Tables and keys:** a table is one kind of thing; a key links rows, and the database refuses a link to nothing. The database is the last guard that no code path can skip.
 - **Why `bay_state` is separate from `occupancy_event`:** the diary (every event, append-only) is the truth and the history; the whiteboard (one row per bay) is a fast answer to "what is it now". The whiteboard can always be rebuilt from the diary (FR-OCC-08); slice 3 tests exactly that.
 - **Migrations as history:** like commits for the database. Never edit one that has been applied; add the next one.
-- **A rule inside the database beats "check, then save":** two requests can both check before either saves (seen live, 22 Dec). Postgres's exclusion rule makes the second one wait and then refuses it (manual §8.17.10).
+- **A rule inside the database beats "check, then save":** two requests can both check before either saves (seen live, 22 Dec). Postgres's exclusion rule saves only one of them (manual §8.17.10). The other is usually refused after waiting, and sometimes gets a deadlock error instead (§11, item 7).
 - **Unit of work:** one action is saved all at once or not at all; one small module does it, so no route can forget.
 - **Settings never echo secrets:** a helpful error message can leak a password (seen live, 22 Dec, with a fake one).
 
@@ -309,6 +310,10 @@ Routes stay plain `def` (Q2: sync).
 4. M5: a least-privilege database user for the app (skill `security-privileges`); Supabase's Postgres version and `btree_gist` (`select name from pg_available_extensions`); psycopg's production install form (its docs prefer a locally built one).
 5. M2: push messages never inside a request (Q2).
 6. M4: the device API refuses mapping a device to a bay of another lot (§4.3).
+7. Slice 6: two bookings of one bay at the same moment always save only one, but the other can fail as `OperationalError` (deadlock) instead of `IntegrityError` (9 of 300 races in review). The API must answer 409 `bay_overlap` for both, or try again once.
+8. Slice 4 (the first real writers): U3 finds `.commit(` only; also catch `engine.begin()` and `session.begin()` outside `app/db/session.py`, without flagging tests.
+9. Slice 3 review: the test guard does not see an expected answer on its own line inside a multi-line `assert`, or a row written inside `@pytest.mark.parametrize`.
+10. Own small pull request (needs the label): test C6 misses `# isort: off` and `skip_file`, `# ruff : disable[...]`, `# fmt: off` and `skip`.
 
 ## 12. Decisions of this slice (all provisional, P-1)
 
@@ -332,6 +337,8 @@ Routes stay plain `def` (Q2: sync).
 | Q15 / F9 | `occupied`, `source`, `confidence` may be empty while a bay is `unknown` (contract change) | M2 (the app reads it) | the app has to special-case empty values often (then a different "no data yet" shape) |
 | Q15 / F16 | Part B in Manual mode | end of part B | so many prompts that approving becomes a reflex (then fix S1-1 and go back to ask rules) |
 | Q15 / F17 | Email unique only among accounts that are not deleted | M2 (sign-up) | the login provider treats a returning email as the old account |
+| Q16 (24 Dec, found in the build) | `pool_pre_ping`: a kept connection is tested before reuse | slice 6 | database calls are measurably slow because of the extra question |
+| Q17 (24 Dec, review) | One account per email, capitals ignored | slice 5 (login) | Supabase Auth keeps two spellings as two users, so the second sign-up fails in our database |
 
 ## 13. Done when
 

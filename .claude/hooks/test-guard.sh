@@ -8,6 +8,9 @@
 #   - a line with  assert  or  pytest.raises  that is in main is gone or changed
 #   - a line with  def test_  that is in main is gone (a rename counts too)
 #   - a new  pytest.mark.skip / skipif / xfail  or  pytest.skip( / pytest.xfail(
+#   - a line of a table or constant that is in main is gone or changed (22 Dec 2026): a value with a
+#     CAPITALS name at the left edge of the file, because our tests keep expected answers in them.
+#     These lines are compared in order, so a row's own line counts even if it appears elsewhere.
 # Only files in a tests/ folder. Reindenting a line is fine (spaces at both ends are ignored).
 # Exit 2 = Claude sees the message and must stop and ask. It reads git, it never changes it.
 
@@ -20,15 +23,41 @@ clean() { tr -d '\r' | sed -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//' | grep 
 keep='assert|pytest\.raises|def test_'
 weak='pytest\.mark\.(skip|skipif|xfail)|pytest\.(skip|xfail)\('
 
+# protected <content> : the lines of every CAPITALS value, from its name to its closing bracket.
+# Brackets inside strings and comments are not counted.
+protected() {
+  printf '%s\n' "$1" | awk -v sq="'" '
+    { sub(/\r$/, "") }
+    !taking && quote == "" && depth == 0 && /^[A-Z][A-Z0-9_]*([ \t]*,[ \t]*[A-Z][A-Z0-9_]*)*[ \t]*(:[^=]*)?=([^=]|$)/ { taking = 1 }
+    taking { print }
+    {
+      for (i = 1; i <= length($0); i++) {
+        c = substr($0, i, 1)
+        if (quote != "") {
+          if (c == "\\") i++
+          else if (substr($0, i, length(quote)) == quote) { i += length(quote) - 1; quote = "" }
+        } else if (c == "#") break
+        else if (c == "\"" || c == sq) {
+          if (substr($0, i, 3) == c c c) { quote = c c c; i += 2 } else quote = c
+        } else if (index("([{", c)) depth++
+        else if (index(")]}", c)) depth--
+      }
+      if (length(quote) == 1) quote = ""
+      if (quote == "" && depth <= 0 && !/\\$/) taking = 0
+    }'
+}
+
 # check_file <old content> <new content> <name>  : adds to $problems
 check_file() {
-  local old new gone added
+  local old new gone added table
   old=$(printf '%s\n' "$1" | clean)
   new=$(printf '%s\n' "$2" | clean)
   gone=$(printf '%s\n' "$old" | grep -E "$keep" | grep -Fxv -f <(printf '%s\n' "$new" | grep -v '^$'; echo '#guard-never-empty#'))
   added=$(printf '%s\n' "$new" | grep -E "$weak" | grep -Fxv -f <(printf '%s\n' "$old" | grep -v '^$'; echo '#guard-never-empty#'))
   [ -n "$gone" ]  && problems+=$'\n'"  $3: removed or changed:"$'\n'"$(printf '%s\n' "$gone" | sed 's/^/      /')"
   [ -n "$added" ] && problems+=$'\n'"  $3: skip or xfail added:"$'\n'"$(printf '%s\n' "$added" | sed 's/^/      /')"
+  table=$(diff -d <(protected "$1" | clean) <(protected "$2" | clean) | sed -n 's/^< //p')
+  [ -n "$table" ] && problems+=$'\n'"  $3: removed or changed in a table or constant:"$'\n'"$(printf '%s\n' "$table" | sed 's/^/      /')"
 }
 
 is_test_file() { case "${1,,}" in */tests/*.py|tests/*.py) return 0 ;; *) return 1 ;; esac; }
