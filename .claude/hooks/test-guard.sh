@@ -11,13 +11,18 @@
 #   - a line of a table or constant that is in main is gone or changed (22 Dec 2026): a value with a
 #     CAPITALS name at the left edge of the file, because our tests keep expected answers in them.
 #     These lines are compared in order, so a row's own line counts even if it appears elsewhere.
+# The first three are compared per test (26 Dec 2026), so moving a whole test is fine.
 # Only files in a tests/ folder. Reindenting a line is fine (spaces at both ends are ignored).
-# Exit 2 = Claude sees the message and must stop and ask. It reads git, it never changes it.
+# Exit 2 = Claude sees the message, puts the old test back, and asks if it still has to change.
+# It reads git, it never changes it.
 
 base=${TEST_GUARD_BASE:-main}
 problems=""
 
 stop_with() { echo "TEST-GUARD: $1" >&2; exit 2; }
+for p in awk comm diff grep sed sort tr; do
+  command -v "$p" >/dev/null || stop_with "cannot find the program '$p', so nothing was checked."
+done
 
 clean() { tr -d '\r' | sed -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//' | grep -v '^$'; }
 keep='assert|pytest\.raises|def test_'
@@ -47,13 +52,26 @@ protected() {
     }'
 }
 
+# checks <content> <pattern> : the lines that match, each behind the name of its test, sorted. So an equal
+# line in another test never counts as the same line, and a line that stands twice counts twice.
+# The name is the "def" or "class" at the left edge. A decorator belongs to the one below it.
+checks() {
+  printf '%s\n' "$1" | tr -d '\r' | awk '
+    function flush(i) { for (i = 1; i <= n; i++) print name "\t" held[i]; n = 0; hold = 0 }
+    { line = $0; gsub(/^[ \t]+|[ \t]+$/, "", line) }
+    /^@/ { hold = 1 }
+    /^[A-Za-z_]/ && !hold { name = "" }
+    /^(class|def|async def) / { name = line; sub(/[(:].*/, "", name); flush() }
+    { if (hold) held[++n] = line; else print name "\t" line }
+    END { flush() }' |
+    grep -E $'\t'".*($2)" | sed $'s/\t/: /' | LC_ALL=C sort
+}
+
 # check_file <old content> <new content> <name>  : adds to $problems
 check_file() {
-  local old new gone added table
-  old=$(printf '%s\n' "$1" | clean)
-  new=$(printf '%s\n' "$2" | clean)
-  gone=$(printf '%s\n' "$old" | grep -E "$keep" | grep -Fxv -f <(printf '%s\n' "$new" | grep -v '^$'; echo '#guard-never-empty#'))
-  added=$(printf '%s\n' "$new" | grep -E "$weak" | grep -Fxv -f <(printf '%s\n' "$old" | grep -v '^$'; echo '#guard-never-empty#'))
+  local gone added table
+  gone=$(LC_ALL=C comm -23 <(checks "$1" "$keep") <(checks "$2" "$keep"))    # only in main
+  added=$(LC_ALL=C comm -13 <(checks "$1" "$weak") <(checks "$2" "$weak"))   # only in the new file
   [ -n "$gone" ]  && problems+=$'\n'"  $3: removed or changed:"$'\n'"$(printf '%s\n' "$gone" | sed 's/^/      /')"
   [ -n "$added" ] && problems+=$'\n'"  $3: skip or xfail added:"$'\n'"$(printf '%s\n' "$added" | sed 's/^/      /')"
   table=$(diff -d <(protected "$1" | clean) <(protected "$2" | clean) | sed -n 's/^< //p')
@@ -65,7 +83,7 @@ is_test_file() { case "${1,,}" in */tests/*.py|tests/*.py) return 0 ;; *) return
 report() {
   [ -z "$problems" ] && exit 0
   stop_with "an existing test was weakened.$problems
-Rule: stop and ask Matthew before you change or delete an existing test. Undo the change, or explain to him why the test itself is wrong."
+Rule: Put the old test back first. If it still has to change, stop and ask Matthew."
 }
 
 if [ "$1" = "--all" ]; then
