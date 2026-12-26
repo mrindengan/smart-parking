@@ -39,6 +39,9 @@ Three per slice, plus one for every surprise during the build. Label: **spec gap
 | 24 Dec 2026 | M1-02 | preference | Matthew knows the concept but not the link to the syntax. Show the line, then the same line with the values filled in. |
 | 25 Dec 2026 | M1-02 | note | **Exception to SPEC §8** (Matthew's choice): the second read of migration 001 was not on a really different day. It began on 24 Dec at 23:51, nine hours after 001 was written, and ended after midnight in the same sitting. It covered every table and the two lines changed after the review. Signal that this was wrong: a mistake in 001 that a rested reader would have seen. |
 | 25 Dec 2026 | M1-02 | spec gap | The second read, done by trying rows on the real database, found two cases that no document named: a plate with dots counts as another car, and a driver can book with someone else's car. Both go to slice 6 (SPEC §11, items 11 and 12). Next time: for every rule, also try a row that should be refused but is not on the list. |
+| 25 Dec 2026 | M1-02 (after the merge) | note | T2 and T3 were proved with pull request #9 (closed, never merged): the `backend` check was red when a test was weakened, and green after the label `test-change-approved` was added. |
+| 26 Dec 2026 | M1-02 (after the merge) | mistake | The test guard missed a repeated line: one of two equal `assert` lines could be weakened unseen (SPEC §11, item 13). Cause: it looked for the text anywhere in the file → fixed in `test-guard.sh`, `check_file`. It was the third hole in this guard; each time we had tested only the examples we thought of. Removing all 118 guarded lines one at a time showed all 15 misses in one run. Next time: test a guard by breaking everything it guards, not by examples. |
+| 26 Dec 2026 | M1-02 (after the merge) | mistake | Claude's first repair compared the check lines in order over the whole file. The reviewer showed that a new test with the same line, placed directly below the weakened one, still hid it (Claude had tried only the end of the file), and that a missing `diff` let everything pass. The second repair, per test, gave false alarms for a new test above a decorator or a table (second review). Both fixed, tests first. Next time: try a change at every place in the real tests, both one that must be red and one that must stay green, and let the reviewer look at every change to a guard. |
 
 ## Checks added ("twice = a check")
 
@@ -46,6 +49,7 @@ Three per slice, plus one for every surprise during the build. Label: **spec gap
 |---|---|---|
 | 22 Dec 2026 | Claude wrote a Bash command whose text the Git guard blocks (S4-2, S1-3; three times in slice 1) | **Added:** one line in `CLAUDE.md` (Git section): "Never put Git command text in a Bash command, not even inside `echo`: the Git guard blocks it. Write notes with the Write tool." (Matthew asked Claude to handle the waiting items, 22 Dec.) No program check is possible: the guard itself is the check, and this line prevents the wasted attempt |
 | 24 Dec 2026 | The test guard did not see a changed expected answer (M1-01: in a table; M1-02: in `A, B = ...`) | **Added:** guard test "one of two constants on a line" in `.claude/hooks/test-test-guard.sh` |
+| 26 Dec 2026 | The test guard had a hole for the third time (repeated lines) | **Added:** fifteen guard tests ("twice: …", the message, a missing program) in `.claude/hooks/test-test-guard.sh` |
 
 ## Review comparison
 
@@ -87,3 +91,4 @@ Q1 to Q17 with checkpoints and signals are in `docs/specs/m1-02-schema/SPEC.md` 
 | The local-only guard refuses every setting after `?`, and `PGHOSTADDR` and `PGSERVICE` | `backend/app/db/local.py` | M5 | a real local setup needs one of them |
 | Alembic's check also compares database defaults | `migrations/env.py` | first migration 002 | false "models disagree" failures |
 | The guard compares table lines in order | `.claude/hooks/test-guard.sh` | slice 3 review | false alarms from reordered or rewrapped rows; two swapped values go unnoticed |
+| The guard compares check lines and skips per test; its message says: put the old test back first, ask Matthew if it still has to change (26 Dec) | `.claude/hooks/test-guard.sh` | slice 3 review | the label is needed in most pull requests; a weakened test reaches `main` |

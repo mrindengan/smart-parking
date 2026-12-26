@@ -53,6 +53,42 @@ def test_table():
     value = 1
     assert value == 1
 PY
+# The same assert line twice (lines 5 and 10), and one skip marker that is already on main.
+cat > "$r/backend/tests/test_twice.py" <<'PY'
+import pytest
+
+
+def test_one():
+    assert answer(1) == 200
+
+
+def test_two():
+    assert answer(2) is None
+    assert answer(1) == 200
+
+
+@pytest.mark.skip
+def test_off():
+    pass
+
+
+ROWS = [
+    (0, pytest.raises(ZeroDivisionError)),
+]
+
+
+@pytest.mark.parametrize(
+    ("n", "expected"),
+    [(1, pytest.raises(ValueError))],
+)
+def test_rows(n, expected):
+    assert n
+
+
+class TestA:
+    def test_ok(self):
+        assert self.a == 1
+PY
 g init -q && g checkout -q -b main && g add -A && g commit -q -m base && g checkout -q -b feat
 original=$(cat "$r/backend/tests/test_bay.py")
 t="$r/backend/tests/test_bay.py"
@@ -136,6 +172,56 @@ on_table block "one of two constants on a line"   "$(edit 's/^FIRST, SECOND = 1,
 on_table block "a long string constant changed"   "$(edit 's/^a line inside/another line inside/')"
 on_table block "Windows line endings and a change" "$(edit 's/"degraded"/"ok"/' | sed 's/$/\r/')"
 printf '%s\n' "$(edit 's/"degraded"/"ok"/')" > "$tab"; all block "a table was changed without the hook (Bash edit)"
+printf '%s\n' "$table" > "$tab"
+
+# Lines that stand more than once (found 25 Dec 2026).
+two="$r/backend/tests/test_twice.py"
+twice=$(cat "$two")
+on_twice() { # $1 expected, $2 name, $3 new content of test_twice.py
+  printf '%s\n' "$3" > "$two"
+  json "$two" | bash "$here/test-guard.sh" 2>/dev/null
+  result "$1" $? "twice: $2"
+  printf '%s\n' "$twice" > "$two"
+}
+same_line="
+
+def test_three():
+    assert answer(1) == 200"
+weakened=$(printf '%s\n' "$twice" | sed '10s/== 200/< 600/')
+on_twice block "one of two equal assert lines weakened" "$weakened"
+on_twice block "one of two equal assert lines deleted"  "$(printf '%s\n' "$twice" | sed '10d')"
+on_twice block "one weakened, a new test has the same line" "$weakened$same_line"
+on_twice block "a second equal skip marker added"       "$(printf '%s\n' "$twice" | sed 's/^def test_two/@pytest.mark.skip\n&/')"
+on_twice allow "a new line equal to an existing one"    "$twice$same_line"
+# Found by the reviewer, 26 Dec 2026: the new line must not take the place of the weakened one.
+on_twice block "one weakened, the same line in a new test directly below" "$(printf '%s\n' "$weakened" | sed '10r '<(printf '%s\n' "$same_line"))"
+on_twice block "a skip marker moved to another test"    "$(printf '%s\n' "$twice" | sed -e '13d' -e 's/^def test_two/@pytest.mark.skip\n&/')"
+on_twice allow "a whole test moved"                     "$(printf '%s\n' "$twice" | sed '4,7d')
+
+$(printf '%s\n' "$twice" | sed -n '4,5p')"
+# Second review: a decorator belongs to the test below it, and a table belongs to no test.
+above() { printf '%s\n' "$twice" | sed "$1r "<(printf 'def test_new():\n    pass\n\n\n'); } # a new test after line $1
+on_twice allow "a new test above a skipped test"        "$(above 12)"
+on_twice allow "a new test above a table with a check in it" "$(above 17)"
+on_twice allow "a new test above a decorator with a check in it" "$(above 22)"
+on_twice block "a skip marker now covers another test"  "$(printf '%s\n' "$twice" | sed -e '4,7d' -e '13r '<(printf 'def test_one():\n    assert answer(1) == 200\n\n\n'))"
+on_twice block "a test in a class weakened, a new class has the same line" "$(printf '%s\n' "$twice" | sed '33s/== 1/> 0/')
+
+
+class TestB:
+    def test_ok(self):
+        assert self.a == 1"
+
+# A guard that cannot do its work must say so, not pass.
+echo 'command() { [ "$2" != comm ] && builtin command "$@"; }' > "$tmp/no-comm"
+json "$two" | BASH_ENV="$tmp/no-comm" bash "$here/test-guard.sh" 2>/dev/null; result block $? "a program the guard needs is missing"
+
+# The message must tell Claude what to do first, so Matthew is asked only when it matters.
+printf '%s\n' "$weakened" > "$two"
+msg=$(json "$two" | bash "$here/test-guard.sh" 2>&1)
+if [[ $msg == *'Put the old test back'* ]]; then pass=$((pass+1)); echo "ok    message says: put the old test back"
+else fail=$((fail+1)); echo "WRONG message does not say: put the old test back"; fi
+printf '%s\n' "$twice" > "$two"
 
 echo "---"
 echo "passed: $pass   wrong: $fail"
