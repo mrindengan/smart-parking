@@ -10,4 +10,3 @@ Find what was asked and report back briefly:
 - anything you could not find, said plainly.
 
 Do not guess. If you did not open a file, do not describe its contents. Do not edit anything.
-This file replaces the built-in Explore helper so that searches run on Haiku (decided 11 Dec 2026, ADR-013). Check in experiment E1 whether it misses files.
