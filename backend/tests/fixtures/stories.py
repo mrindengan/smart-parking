@@ -11,11 +11,15 @@ from typing import get_args
 
 from app.domain.rules import DEFAULT_RULES, Rules
 from app.domain.state_machine import (
+    Alert,
     Booking,
+    Changed,
     CheckIn,
     Decision,
+    Effect,
     Facts,
     Method,
+    Missed,
     Override,
     Reading,
     Silence,
@@ -89,8 +93,20 @@ def show(decision: Decision) -> str:
     sign = " ".join(filter(None, [decision.state, decision.booking_id]))
     if decision.overstay:
         sign += " overstay"
-    alerts = sorted(f"alert {a.kind} {a.booking_id}" for a in decision.alerts)
-    return "; ".join([sign, *alerts, *(f"missed {name}" for name in decision.missed)])
+    alerts = sorted(show_effect(alert) for alert in decision.alerts)
+    missed = [show_effect(Missed(name)) for name in decision.missed]
+    return "; ".join([sign, *alerts, *missed])
+
+
+def show_effect(effect: Effect) -> str:
+    """One effect as text, for example "alert unverified Ani"."""
+    match effect:
+        case Changed():
+            return "changed"
+        case Missed(name):
+            return f"missed {name}"
+        case Alert(kind, name):
+            return f"alert {kind} {name}"
 
 
 def _after(

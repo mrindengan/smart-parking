@@ -7,8 +7,8 @@ The words are listed in SPEC m1-03, section 4.4. No database and no sensor neede
 
 import sys
 
-from app.domain.state_machine import State, decide
-from tests.fixtures.stories import StoryError, show, tell
+from app.domain.state_machine import Changed, State, decide, effects
+from tests.fixtures.stories import StoryError, show, show_effect, tell
 
 COLOURS: dict[State, str] = {
     "free": "green",
@@ -23,10 +23,15 @@ COLOURS: dict[State, str] = {
 def play(lines: list[str]) -> None:
     moments = tell(lines)
     width = max(len(moment.line) for moment in moments)
+    before = None
     for moment in moments:
         decision = decide(moment.facts, moment.now)
         colour = COLOURS[decision.state]
         print(f"{moment.line:{width}}   {colour:17}   {show(decision)}")
+        for effect in effects(before, decision):
+            if effect != Changed():
+                print(f"{'':{width}}   -> send now: {show_effect(effect)}")
+        before = decision
 
 
 if __name__ == "__main__":
