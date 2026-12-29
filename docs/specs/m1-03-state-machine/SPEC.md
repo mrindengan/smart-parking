@@ -1,0 +1,366 @@
+# SPEC: slice M1-03, State machine (the bay rules)
+
+**Status:** approved by Matthew on 29 Dec 2026 (provisional), including the two packages of §5. O-5 and Q1 to Q9 decided; spec attack by the Plan agent: 19 findings (5 blocking, 11 should-fix, 3 notes), all worked in (§13).
+**Sources:** `docs/milestone-1.md` §4 row 3, ADR-008 part 2, ADR-012, `docs/requirements.md` (FR-OCC, FR-RES, FR-CHK, FR-NTF-03), `docs/interfaces.md`, `docs/edge-cases.md` (EC-4, EC-8, EC-9, EC-11, EC-12, EC-16), `docs/process/lessons.md`.
+**Everything here is provisional (P-1).** Matthew expects to change rules once he has tried them himself. §12 has a checkpoint and a signal for each decision.
+
+## In plain words
+
+This slice decides **what the sign above a bay shows**. Nothing else: no network, no database, no app. It is one function. You give it everything we know about a bay and the time, and it answers with the sign, and with whom to tell.
+
+```
+what we know                                         the answer
+ ├─ what the sensor reported, and when     ┐
+ ├─ bookings of this bay                   │
+ ├─ check-ins at this bay                  ├─ decide(facts, now) ──► sign + alerts + "this booking was missed"
+ ├─ what staff set by hand                 │
+ └─ when we last heard from the sensor     ┘
+```
+
+| Sign | Name in code | Meaning |
+|---|---|---|
+| green | `free` | no car, no booking now |
+| amber | `reserved_empty` | kept for a booked driver |
+| red | `occupied_verified` | a car is there and the booked driver checked in |
+| red, "whose car?" | `occupied_unverified` | a car is there, we do not know whose |
+| red, wrong bay | `wrong_bay` | a car is there and its driver booked another bay |
+| blue | `unknown` | the sensor is silent |
+
+**The main idea: look at the diary, not at the whiteboard.** The function does not remember anything. Each time, it reads the saved facts again and works out the sign from the start. So a restart, a late message or a rebuild (FR-OCC-08) gives the same answer, and there is no stored timer that can be lost (EC-4).
+
+**One principle behind many rows:** a wrong red sign costs one unused bay; a wrong green sign sends a driver to a taken bay. When in doubt, never green.
+
+**What you will see when it is done:** `uv run python -m tools.bay_story` plays a story you type yourself and prints the sign after every line (§4.4).
+
+## 1. Goal
+
+`app/domain/` holds every rule of §3 as a pure function, each rule has a test that was seen to catch a planted mistake, and Matthew can try any story himself.
+
+## 2. Check command
+
+From `backend/` (Postgres running, as in slice 2):
+
+```
+uv run ruff check . && uv run ruff format --check . && uv run python -m pyright && uv run python -m coverage run -m pytest && uv run python -m coverage report
+```
+
+New: `coverage` runs the tests and `coverage report` fails when a line or branch of `app/domain/` was never run (100 %, `docs/test-plan.md` §6). CI runs the same two commands instead of plain `pytest`.
+
+**The slice's own Verify:** `uv run python -m pytest tests/unit/test_state_machine.py` (no Postgres needed).
+
+## 3. Rules and examples
+
+**The story all rows use, unless they say otherwise:** Ani booked B2 at 08:00 for 09:00 to 11:00. The sensor is heard all day and reads empty since 07:00. Nobody else booked. "Budi" means a second booking, 11:15 to 12:15.
+
+Where a THEN comes from: **(ADR)** decided in ADR-008 or ADR-012; **(O-5)**, **(Qn)** Matthew's answers, 27 to 29 Dec; **(new)** proposed by Claude while writing this SPEC, for Matthew to accept.
+
+### 3.1 A normal day
+
+| # | WHEN | THEN |
+|---|---|---|
+| R1 | no booking; 08:00 a car | `occupied_unverified`, no alert (ADR, Q4) |
+| R2 | 08:44:59 / 08:45:00 | `free` / `reserved_empty` for Ani (ADR) |
+| R3 | 09:02 car, 09:04 scan | 09:02 still `reserved_empty`; 09:04 `occupied_verified`. The other order (08:55 scan, 09:02 car): `occupied_verified` at 09:02 (ADR) |
+| R4 | 09:05 car, no check-in | 09:14:59 `reserved_empty`; 09:15:00 `occupied_unverified` and alert `unverified`. Car at 08:50: the same at 09:10:00 (ADR, Q4) |
+| R5 | no car, no check-in | 09:09:59 `reserved_empty`; 09:10:00 `free` and Ani's booking is `missed`. "Park now", booked at 09:07 for 09:00: the same at 09:17:00 (ADR) |
+| R6 | R4, then Ani scans at 09:20 | `occupied_verified` (ADR) |
+| R7 | R4, then at 09:20 Cici scans, who booked B3 | `wrong_bay` and alert `wrong_bay`. If Ani scans after that: `occupied_verified` (ADR; the last part is new) |
+| R8 | Ani is verified; 10:00 empty | `reserved_empty` until 11:00:00, then `free`; with Budi's booking `reserved_empty` for Budi. No `check_sensor` alert, and a stranger who parks from 10:20 to 10:25 does not make her `missed` (ADR, Q2) |
+| R9 | Ani is verified and still there | 11:09:59 no flag; 11:10:00 still `occupied_verified`, `overstay` true, alert `overstay`. 11:12 empty: the flag is gone (ADR) |
+| R10 | the sensor was last heard at 10:00:00 | 10:00:59 unchanged; 10:01:00 `unknown`. Heard again but no new reading yet: still `unknown`. New reading: worked out again (ADR) |
+
+### 3.2 Decided with Matthew, 27 to 29 Dec
+
+| # | WHEN | THEN |
+|---|---|---|
+| R11 | Ani is verified; 10:00:00 empty; a car at 10:00:29 / at 10:00:30 | `occupied_verified` again / `reserved_empty`, and `occupied_unverified` with an alert at 10:10:30 unless she scans again. If the length of the empty time is not known: as 30 seconds (Q1) |
+| R12 | Ani overstays; 11:05:00 empty, 11:05:05 car (a blink); Budi scans at 11:06 | Budi's scan does not count: still `occupied_verified` for Ani. Empty for 30 s or more: Budi's scan counts. Length not known: neither scan counts, `occupied_unverified` (Q2) |
+| R13 | Ani is verified; silent from 10:00; heard again at 10:20 with the reading "car" | `occupied_verified` again (Q3) |
+| R14 | no booking; 09:00 staff set `occupied_unverified` until 12:00; 09:20 car; 09:25 empty | unchanged until 11:59:59; 12:00:00 `free` (O-5) |
+| R15 | no booking; the sensor wrongly reads "car" since 08:00; 09:00 staff set `free` until 12:00 | `free`. 09:30 empty, 10:00 car: `occupied_unverified` at once, and the override is over for good (10:30 empty: `free` because of the sensor). A flicker (09:30:00 empty, 09:30:05 car) ends it too. A repeated "car" without "empty" before it is not an arrival (O-5) |
+| R16 | an unbooked car since 08:00 | 08:54:59 no alert; 08:55:00 alert `unverified` for Ani's booking; the sign stays `occupied_unverified` (Q4) |
+| R17 | 08:55 Ani scans the QR code; no car | 09:10:00 still `reserved_empty`, not missed, alert `check_sensor`. If she scans at 09:08: the alert comes at 09:18:00. A staff check-in works like the QR code (Q5) |
+| R18 | 08:55 Ani taps "I'm here"; no car | 09:10:00 `free` and `missed`. With a car at 09:02: `occupied_verified`; when it leaves at 10:00: `reserved_empty`, never `missed` (Q5) |
+| R19 | 08:00 staff set `occupied_unverified` until 10:00 | alert `booked_bay_closed` for Ani at once; 09:10 nothing is missed; 10:00:00 `reserved_empty`; 10:10:00 `free` and `missed`. An override that ends before a booking starts: no alert. Ani is already parked and verified when staff set a red sign: no alert (Q6) |
+| R20 | staff set a red sign; the sensor goes silent | the staff sign stays (Q7) |
+| R21 | staff set `free`; the sensor goes silent | `unknown` (Q7) |
+| R22 | Ani is verified; 10:00 she checks out, the car stays | `occupied_unverified`; an alert only 5 min before Budi's start (Q7) |
+
+### 3.3 New: found while writing this SPEC
+
+| # | WHEN | THEN | Why |
+|---|---|---|---|
+| R23 | 09:05 a car, 09:06 Cici scans (she booked B3) | `reserved_empty` until 09:14:59, then `wrong_bay`, not `occupied_unverified` | Ani may just have parked, and Cici may have scanned the wrong code |
+| R24 | an unbooked car since 08:30; 08:45 Ani's window opens | stays `occupied_unverified`, never amber. Ani scans at 08:46: `occupied_verified` | a red sign must not turn amber while a car is there; she may simply be early (EC-8) |
+| R25 | R17, and at 10:30 the sensor reports a car | `occupied_verified` | she scanned at the bay; most likely the sensor sees her only now |
+| R26 | silent from 09:05; heard again at 09:30, "empty"; no check-in | 09:10 `unknown`, not missed; 09:30 `free` and `missed` | we cannot say "nobody came" while we cannot see |
+| R27 | a stranger's car from 08:00 to 09:30; Ani does not check in | 09:30 `reserved_empty`; 09:40:00 `free` and `missed` | ADR-012: her clock does not run while the bay is blocked |
+| R28 | Ani overstays; 11:05:00 empty, 11:05:10 Budi's car; staff check Budi in | `occupied_verified` for Budi | promised in Q2: a person looked |
+| R29 | Ani leaves at 10:00 without checking out; Budi's car comes at 10:55; he scans at 11:01 | `occupied_verified` for Budi | the bay was emptied during Ani's booking, so this is not her old car |
+| R30 | 08:50 `reserved_empty`; 08:55 Ani cancels | `free` | EC-9 |
+| R31 | no reading was ever received | `unknown`, `occupied` and `source` empty | slice 2: bays start `unknown` |
+| R32 | Ani leaves at 10:00, is back at 10:40, scans at 10:41 and overstays; Budi scans at 11:01 | still `occupied_verified` for Ani | the story ADR-012 was written for (attack 3) |
+| R33 | the same, but Ani does not scan again at 10:40; Budi scans at 11:01 | 10:50:00 `occupied_unverified` and an alert; 11:01 `occupied_verified` for Budi | **known limit:** the system cannot tell this from R29, and his scan is the best evidence there is. In milestone 2 the app first asks "is this your car?" (FR-RES-14; attack 3, Q9) |
+| R34 | the sensor is stuck on "car"; 08:30 staff set `free` until 09:30; Ani parks at 09:02 and scans at 09:03 | 08:45 `reserved_empty`; 09:03 `occupied_verified`, and the staff sign is over. If she only taps: 09:10 `free` and `missed`, the same known gap as Q5 | staff meant "no car here", not "ignore her booking"; the sign must not stay green over her car (attack 4, Q8) |
+| R35 | Dewi parks at 09:05 and books "park now" at 09:07 for 09:00 (Ani has no booking) | stays `occupied_unverified`; `occupied_verified` when she scans; without a scan the alert comes at 09:17:00 | a red sign does not turn amber over a car; her 10 minutes run from the booking (attack 11) |
+| R36 | 09:05 car, 09:12:00 empty, 09:12:05 car, no check-in | the alert still comes at 09:15:00 | a flickering sensor must not restart the 10 minutes for ever (attack 8) |
+| R37 | Cici scans B2 while it is empty, or while Ani is verified | the sign does not change | FR-CHK-04 needs an unknown car. `wrong_bay` ends when the car leaves (attack 10) |
+| R38 | Ani never comes; Dewi's car at 09:15; the server was down and looks only at 09:20 | Ani `missed`, sign `occupied_unverified`: the same as when it had looked all the time | EC-4 (attack 1) |
+| R39 | only the Wi-Fi failed from 10:00 to 10:20; then the saved readings arrive: empty at 10:05, car at 10:15 | 10:20 `reserved_empty`; 10:25:00 `occupied_unverified` and an alert unless she scans | the bay was emptied, so her old scan is over (Q3, attack 5) |
+| R40 | a building changes one number of §4.3, for example 5 minutes instead of 10 | the rule follows: R5 happens at 09:05:00. One row per number | EC-16 (attack 16) |
+
+### 3.4 Rules that must hold for any story (Hypothesis)
+
+Each is tested with 500 stories that the computer makes up from the words of §4.4.
+
+| # | Always true |
+|---|---|
+| H1 | No staff sign, the sensor is heard, and its last reading is "car": the sign is never `free` |
+| H2 | No staff sign and `occupied_verified`: there is a check-in for exactly that booking |
+| H3 | Looking after every line, or only once at the end, gives the same sign and the same missed bookings (FR-OCC-08, EC-4). In these stories a late reading comes only right after a silence, as in real life |
+| H4 | A booking that was verified, or has a QR or staff check-in, is never `missed` |
+
+The 500 stories are the same on every run, so the check never fails by chance on an unrelated pull request; the time limit per story is switched off for the same reason. Once at the end of the build, 20,000 fresh stories run by hand (§9, P4).
+
+### 3.5 Telling somebody once
+
+| # | WHEN | THEN |
+|---|---|---|
+| E1 | the reason for an alert is still there at the next look | it is not sent again |
+| E2 | the reason went away and came back | it is sent again. A blink or a silent sensor is not "went away": the bay must be emptied first |
+| E3 | nothing changed since the last look | no effects at all |
+| E4 | there was no look before | everything counts as new |
+| E5 | the sign stays the same, but the booking changes from Ani to Budi, or `overstay` turns on | the effect "changed" is returned |
+
+## 4. What gets built
+
+### 4.1 The interface
+
+```python
+def decide(facts: Facts, now: datetime, rules: Rules = DEFAULT_RULES) -> Decision: ...
+def effects(before: Decision | None, after: Decision) -> tuple[Effect, ...]: ...
+```
+
+This replaces `next_state(current, event, context, now)` in the milestone table. **Why:** many rules ask about the past ("empty for how long?", "scanned before or after?"). An event-by-event function would have to remember all of that, and a late or repeated message would confuse it. ADR-008 already says the state is derived and can be rebuilt; this makes the rebuild and the normal path the same code. "One door" stays true: every change ends in `decide`.
+
+**Inside, `decide` walks through time:** it stops at every moment something happened or ran out (a booking's 10 minutes, a staff sign), in order, up to `now`. So a booking that ran out while nobody looked is still found (R38). Callers do not need to know this.
+
+| Input (frozen dataclasses) | Fields |
+|---|---|
+| `Reading` | `at` (the sensor's time), `received_at` (our server's time), `occupied`, `time_known` (false after a restart without a clock) |
+| `Booking` | `id`, `starts_at`, `ends_at`, `made_at`, `over_at` (check-out, cancelled, or already saved as missed; empty otherwise) |
+| `CheckIn` | `booking_id`, `for_this_bay`, `at`, `method` (`qr`, `app`, `staff`) |
+| `Override` | `state`, `set_at`, `until`, `ended_at` (staff ended it early; empty otherwise) |
+| `Silence` | `start` (60 s after the last heartbeat before it) and `end` of a silence that is over |
+| `Facts` | the five lists above, in time order, plus `last_heard_at`, which shows whether the sensor is silent now |
+
+`Effect`: something changed, a booking was missed, or an alert.
+
+| Field of `Decision` | Value |
+|---|---|
+| `state` | one of the six |
+| `occupied` | the last reading, also while silent; empty before the first one |
+| `booking_id` | whose bay or car it is: the booking for `reserved_empty` and `occupied_verified`, the scanner's booking for `wrong_bay`, otherwise empty |
+| `overstay` | true only with `occupied_verified`; while silent it stays as it was |
+| `source` | `manual` while a staff sign shows, `reservation` for `reserved_empty`, otherwise `sensor`; empty before the first reading |
+| `alerts` | pairs of kind (`unverified`, `wrong_bay`, `overstay`, `check_sensor`, `booked_bay_closed`) and booking. Also worked out under a staff sign. While silent they stay as they were; only `booked_bay_closed` can be new |
+| `missed` | the bookings that ran out, up to `now` |
+
+"Changed" means any field except `alerts` and `missed`.
+
+### 4.2 Exact meanings (so nobody has to guess)
+
+1. **Limits:** a limit is reached at exactly its number (30 s is emptied, 29 s is not). The same everywhere.
+2. **Emptied:** the time between "empty" and the next "car" is at least 30 s and both times are known. A shorter time is a **blink**.
+3. **The car's stay** starts with "car" and goes on through blinks.
+4. **A check-in stops counting** when an "empty" that came **after** it led to "emptied" or to an empty time of unknown length. An empty time that had already begun when she checked in does not matter (R3, R25).
+5. **Which car a check-in counts for.** Ani's own: item 4 only. The next driver's: his car also came after the previous booking was over (its end, or `over_at` if earlier), or after the bay was emptied during that booking **and** no check-in of the previous driver counts for this car (R29, R32). No previous booking: it counts. A staff check-in counts for the car that is there when it is made; item 4 applies afterwards. If several count, the latest wins.
+6. **The 10 minutes** run from the latest of: the booking's start, the moment it was made, the start of the car's stay or the moment the bay became empty (blinks do not count), the end of a staff closure. For `check_sensor` also: the check-in.
+7. **Kept until its end:** a booking that was `occupied_verified` once, or has a QR or staff check-in. It is never `missed`, also when item 4 says that the check-in no longer counts for the car (Q2, R18). `check_sensor` only if no car was seen since that check-in.
+8. **The window opens** 15 min before the start, or when the booking is made if that is later. **Amber with a car in the bay** (waiting for the scan) only when the car came after the window opened (R24, R35).
+9. **Alert `unverified`:** the car came after the window opened: when the 10 minutes ran out. It was there before: 5 min before the start, or, for a booking made later than that, when its 10 minutes ran out (R16, R35).
+10. **Closed by staff:** a staff sign with any state except `free` and `reserved_empty`. `booked_bay_closed` only for a booking that starts before the staff sign ends and whose driver is not parked there.
+11. **A car arrives** (this ends a staff `free`): "car" after "empty", or as the first reading ever, after the staff sign was set. A blink counts too: a wrong red costs less than a wrong green.
+12. **Staff signs:** a newer one replaces an older one. Which states staff may choose stays as in `openapi.yaml` (all six). **A staff `free` means "no car is here":** while it holds, the bay counts as emptied, whatever the last reading says, and the booking rules go on (amber, `missed`). A QR or staff check-in for this bay ends it; if the last reading is "car", that car counts as having come at the check-in. A tap does not end it (R34).
+13. **A new reading after a silence** is one received at or after the end of the silence, whatever the sensor's own clock says.
+14. **A scan for another bay** gives `wrong_bay` only if it was made while a car was there, that car is still there, and no check-in for this bay counts.
+15. **Order of the questions in `decide`:** staff sign other than `free` → sensor silent (a staff `free` comes back after the silence if it has not ended) → staff `free`: as "no car" → car there → no car.
+
+### 4.3 The numbers
+
+One place, `app/domain/rules.py` (EC-16), named as in `TenantSettings` where a name exists: `check_in_grace_min` 10, `check_in_window_before_min` 15, `overstay_grace_min` 10, `unknown_after_s` 60. New: `emptied_after_s` 30 [TUNE], `warn_before_start_min` 5 (ADR-012). The override's default of 60 minutes belongs to the endpoint (slice 7).
+
+### 4.4 Try it yourself: `tools/bay_story.py`
+
+Matthew judges rules by trying them, and this slice has no screen. The same small story language is used by the tests, by Hypothesis and by this helper, so he can read the tests and turn any surprise into a new test row.
+
+```
+uv run python -m tools.bay_story "07:00 empty" "08:00 book Ani 09:00 11:00" "09:02 car" "09:04 scan Ani" "10:00 empty"
+```
+
+| Words | Meaning |
+|---|---|
+| `car`, `empty` | the sensor reports a change (`car ?` = its clock is not known) |
+| `book NAME FROM TO`, `cancel NAME`, `checkout NAME` | bookings of this bay |
+| `scan NAME`, `tap NAME`, `staff-checkin NAME`, `scan-other NAME` | check-ins; the last one booked another bay |
+| `staff STATE until TIME`, `staff-ends` | a staff sign |
+| `silent`, `back` | the sensor stops and starts being heard |
+| `late car TIME`, `late empty TIME` | a saved reading that arrives now and was measured at TIME |
+| `look` | nothing happens, only show the sign at this time |
+
+Times are `HH:MM` or `HH:MM:SS`, never going back. A line it does not understand stops with one clear sentence that names the line.
+
+### 4.5 Files
+
+| File | What | Risk |
+|---|---|---|
+| `backend/app/domain/state_machine.py` | the types, `decide`, `effects` | **high** |
+| `backend/app/domain/rules.py` | the numbers | high |
+| `backend/tests/fixtures/stories.py` | the story language: a line of text → facts | medium |
+| `backend/tests/unit/test_state_machine.py` | one table: rule number, story, time, sign, alerts, missed | high |
+| `backend/tests/unit/test_any_story.py` | H1 to H4 | medium |
+| `backend/tests/unit/test_stories.py` | the story language refuses bad lines | low |
+| `backend/tests/unit/test_code_rules.py` | one new test: no `pragma: no cover` in `app/domain/`, so the 100 % cannot be switched off | medium |
+| `backend/tools/bay_story.py` | the helper | low |
+| `backend/pyproject.toml`, `uv.lock` | two dev packages, the coverage and Hypothesis settings | high |
+| `.github/workflows/backend.yml` | the `pytest` step becomes the two coverage commands | **high** |
+| `.gitignore` | `.coverage`, `.hypothesis/` | low |
+| `.claude/agents/reviewer.md` | one line (S2-20): "Read every changed existing test: does it still check the same thing?" | asks first |
+| `.claude/rules/backend.md`, `docs/process/workflow.md` §2, `README.md`, `CLAUDE.md` | the new check command | low |
+| docs, below | the documents that now say something else | medium |
+
+**Documents to change in the build pull request**, because they disagree with §3:
+
+| Document | Change |
+|---|---|
+| `requirements.md` | §3: emptied 30 s, override default 60 min; FR-OCC-05 (O-5); FR-OCC-08 (the rebuild also needs the last heartbeat); FR-RES-04, FR-CHK-03, FR-CHK-04 (R12, R17, R18, R23, R29); FR-NTF-03 (Q4); O-5 closed |
+| `interfaces.md` §C | alert kinds `check_sensor`, `booked_bay_closed`; `unverified` only when a booking is affected |
+| `openapi.yaml` | `Override.expires_in_s`: default 3600 |
+| `architecture.md` §4, §5.3 | `decide`, the diagram, the override rule |
+| `decisions.md`, `milestone-1.md` | O-5 closed; row 3 text and done mark |
+| `test-plan.md` §4, §6 | `now` is a value, not a function; lines and branches |
+| `edge-cases.md` | new cases: a blink of the sensor; a driver without a booking; parking first and booking second; a power cut |
+| `glossary.md` | property test, planted mistake (mutation testing), emptied |
+
+**ADR-014, "Bay rules",** is written at the end of the build, after Matthew has tried the rules, and he accepts it. Accepted ADRs are not edited; ADR-014 amends ADR-008 and ADR-012.
+
+## 5. Packages (Matthew said yes on 29 Dec, if they are safe)
+
+| Package | Why | Brings along |
+|---|---|---|
+| `coverage` 7.18.0 (dev) | shows rules that no test ever ran | nothing |
+| `hypothesis` 6.173.3 (dev) | makes up stories nobody thought of | `sortedcontainers` 2.4.0 |
+
+**Safety check, 29 Dec** (PyPI, the OSV database of known security problems, GitHub; nothing was installed):
+
+| Package | Since | Downloads last month | Known problems, any version | Remark |
+|---|---|---|---|---|
+| `coverage` | 2009 | 373 million | none | PyPI shows that it was built from its public GitHub project |
+| `hypothesis` | 2013 | 91 million | none | no such proof of origin on PyPI; contains compiled files |
+| `sortedcontainers` | 2014 | 266 million | none | no proof of origin; plain Python, last release 2021 |
+
+- **No brand-new versions:** the newest ones were 2 and 4 days old. We take versions that are at least 14 days old, because a hijacked release is often found within days.
+- **Install exactly these:** `uv add --dev "coverage==7.18.0" "hypothesis==6.173.3"`. Afterwards look at the change in `uv.lock`: exactly three new packages, no other version changed. `uv.lock` keeps a checksum of every file, so a file that is swapped later is refused.
+- They are `dev` packages: they run on the laptop and in CI, never in the app. **What remains:** a test package still runs with Matthew's rights on the laptop, and "no known problems" is not a proof.
+
+Not needed: `pytest-cov` (a wrapper around `coverage`), `mutmut` (11 helper packages; we plant by hand), the Trail of Bits skill, `ccusage`.
+
+## 6. Pattern files (later slices copy these)
+
+| File | Pattern for |
+|---|---|
+| `app/domain/state_machine.py` | every rule: facts and `now` in, an answer and effects out |
+| `app/domain/rules.py` | every number a building may change |
+| `tests/unit/test_state_machine.py` | rule tests that Matthew can read as stories |
+
+## 7. Out of scope
+
+| Not now | When |
+|---|---|
+| Reading facts from the database, saving `bay_state`, `sv`, `since`, MQTT | slice 4 |
+| Running `decide` on a clock; writing `missed` and `completed` | slice 6 |
+| Refusing a check-in with 409 or 422, the check-in window | slice 7 |
+| Moving a driver, push messages, "is this you?" | milestone 2 |
+| `confidence` | when a second kind of evidence exists (ADR-002) |
+| "Always alert" for unbooked cars; marking a visitor as fine | when a real building asks; milestone 4 |
+| The trial, a second reviewer, the `code-review` skill | the slice 3 review decides again |
+| The dev container | before slice 6 (`/goal`) |
+
+The last two rows differ from ADR-013 (A4, A7, D7, E2). Matthew decided this on 27 Dec; the new ADR of the slice 3 review records it.
+
+## 8. Risk level
+
+**High.** Every later slice relies on these rules, and a mistake here is one that tests may miss. All five steps of `workflow.md` §2c. The build runs in **Manual mode** (S1-1) on **Opus**.
+
+## 9. What this slice must also prove
+
+| # | Proof |
+|---|---|
+| P1 | **First, before any code:** Smart App Control lets `hypothesis` and `coverage` run on the laptop. If not: stop and ask |
+| P2 | **One planted mistake per rule** R1 to R40 and E1 to E5: change one line of the rules, run the unit tests, note which test failed, undo. If nothing fails: add a test, then plant again. Matthew plants one himself. The file is the same before and after (compare its checksum) |
+| P3 | The results of P2 are logged in `docs/process/lessons.md`: rule, mistake, which test caught it, and what we learned |
+| P4 | 20,000 fresh random stories, once, by hand. Every failure becomes a row in §3 |
+| P5 | Matthew plays at least three stories of his own with `bay_story`. A surprise is a spec gap: he chooses this slice or later |
+
+## 10. Learn note
+
+- **State machine:** a fixed list of states and the rules for moving between them.
+- **Pure function:** the same facts and time always give the same answer. So a test needs no waiting, no database and no sensor.
+- **Effects are returned, not performed:** the function says "tell staff"; another part does it. So we can test the decision without sending anything.
+- **Derived state:** the diary is the truth and the sign is worked out from it. The price is reading more each time, which 20 bays never notice.
+- **Two ways of breaking things:** random stories attack the code; planted mistakes attack the tests.
+
+## 11. Open items raised by this slice (to the handover)
+
+1. Slice 4, contract change: a sensor also sends its current reading after a restart or reconnect; otherwise a bay stays `unknown` until the next car (R10).
+2. Slice 4: when is a sensor's time "known"? How far back must the readings go? Sort them before `decide`.
+3. Slices 4 and 6: the silences, the alerts already sent and `over_at` (when a booking was checked out, cancelled or missed) are not stored anywhere yet (migration 002, or worked out).
+4. Slice 6: "park now" refuses a driver who parked first, because of his own car (FR-RES-02, EC-8).
+5. Slice 6: no booking may start before the bay's staff sign ends (O-5).
+6. Slice 7: the API cannot end an override early; `occupancy_event.occupied` may not be empty, but a staff sign can be `unknown`; staff see the affected booking when they close a bay (Q6).
+7. Milestone 2: push "are you done?" (Q2), "is your car still there?" after a power cut (Q3), "we don't see your car, please scan" (Q5); a bay closed by staff counts as blocked and its driver is moved (Q6).
+8. Slice 6 or milestone 2: is it fair that an empty bay stays booked? Count it from the saved events (Q2, O-7).
+9. Milestone 4: a visitor without the app cannot be marked as fine (Q4).
+
+## 12. Decisions of this slice (all provisional, P-1)
+
+| # | Decision | Checkpoint | Signal that it was wrong |
+|---|---|---|---|
+| O-5 | An override ends at its end time, when staff end it, or when a car arrives at a bay set to `free` | slice 7 | staff keep ending overrides early; signs show an old state |
+| Q1 | After "emptied" (30 s) she scans again | the 14-day run | parked drivers are often asked to scan again |
+| Q2 | The bay stays hers until the end; ask by push | milestone 2 | booked bays often stand empty while others find no place |
+| Q3 | A power cut does not cancel a scan | the 14-day run | drivers report a stranger in their bay |
+| Q4 | Alert only when a booking is affected | milestone 4 | staff find strangers too late |
+| Q5 | A scan keeps the bay, a tap alone does not | milestone 2 | drivers lose bookings while parked |
+| Q6 | Her 10 minutes wait while staff close the bay | slice 7 | bays often stay reserved for drivers who never come |
+| Q7 | R20 to R22 | Matthew's own stories (P5) | a story surprises him |
+| Q8 | A staff `free` does not switch off a booking; a scan ends it (R34) | slice 7 | staff set `free` and are surprised that the sign turns amber |
+| Q9 | The next driver's scan counts when the previous driver did not scan again (R33) | milestone 2 | drivers check in to a bay with somebody else's car in it |
+| D1 | `decide` from all facts, not event by event | slice 4 | reading the facts needs many queries, or is slow |
+| D2 | The story language and `bay_story` | slice 4 (`sim_node`) | nobody uses it after this slice |
+| D3 | Hypothesis | slice 3 review | it found nothing and its tests are hard to read |
+| D4 | Planted mistakes by hand | slice 3 review | every mistake was caught and the list taught nothing |
+| D5 | Coverage of `app/domain/` in CI | slice 6 | tests are written only to reach 100 % |
+
+## 13. Spec attack
+
+The Plan agent read this SPEC on 29 Dec, walked R1 to R31 through §4.2 by hand and reported 19 findings.
+
+**Decided by Matthew:**
+
+| Question | Finding | Decision |
+|---|---|---|
+| 1 | 4 | **Decided 29 Dec (Q8):** the sensor is stuck on "car", staff set `free`, and Ani has booked: the booking rules still apply (amber at 08:45), and her scan ends the staff sign (red at 09:03) |
+| 2 | 3 | **Decided 29 Dec (Q9):** Ani comes back without scanning again, and Budi scans at the bay: Budi's scan counts, written down as a known limit (R33) |
+
+**Worked in, technical:** 1 (R38, `decide` walks through time), 2 (§4.2-7), 3 (R32), 5 (`received_at`, R39), 6 (§4.2-15), 7 (§4.2-4 and 5), 8 (R36), 9 and 10 (§4.2-5 and 14, R37), 15 (the table in §4.1, E4, E5), 16 (R40), 17, 18 (H4), 19.
+
+**Worked in, because Matthew's earlier answers already decide it:** 2 (a staff check-in keeps the bay, Q5), 11 (R35, Q4), 12 (a flicker ends a staff `free`, O-5), 13 (E2: no second alert after a blink, Q3 and Q4), 14 (no "closed" alert for a driver who is parked, Q4).
+
+## 14. Done when
+
+1. The check command is green on the laptop and in CI.
+2. Every row of §3 has a test, and P1 to P5 are done or written down as open.
+3. Matthew reviewed it with `workflow.md` §2c and explained it in five sentences.
+4. The documents of §4.5 are changed, and he accepted ADR-014.
+5. The lessons lines and the planted-mistake list are in `docs/process/lessons.md`.
