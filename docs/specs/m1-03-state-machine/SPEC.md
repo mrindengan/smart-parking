@@ -1,6 +1,7 @@
 # SPEC: slice M1-03, State machine (the bay rules)
 
 **Status:** approved by Matthew on 29 Dec 2026 (provisional), including the two packages of §5. O-5 and Q1 to Q9 decided; spec attack by the Plan agent: 19 findings (5 blocking, 11 should-fix, 3 notes), all worked in (§13).
+**Changed during the build, 29 Dec 2026:** R41 and R42 are new; H3, H4, §4.2 (items 16 to 20) and §4.5 are more exact; Hypothesis is replaced by our own story maker (§5).
 **Sources:** `docs/milestone-1.md` §4 row 3, ADR-008 part 2, ADR-012, `docs/requirements.md` (FR-OCC, FR-RES, FR-CHK, FR-NTF-03), `docs/interfaces.md`, `docs/edge-cases.md` (EC-4, EC-8, EC-9, EC-11, EC-12, EC-16), `docs/process/lessons.md`.
 **Everything here is provisional (P-1).** Matthew expects to change rules once he has tried them himself. §12 has a checkpoint and a signal for each decision.
 
@@ -108,8 +109,10 @@ Where a THEN comes from: **(ADR)** decided in ADR-008 or ADR-012; **(O-5)**, **(
 | R38 | Ani never comes; Dewi's car at 09:15; the server was down and looks only at 09:20 | Ani `missed`, sign `occupied_unverified`: the same as when it had looked all the time | EC-4 (attack 1) |
 | R39 | only the Wi-Fi failed from 10:00 to 10:20; then the saved readings arrive: empty at 10:05, car at 10:15 | 10:20 `reserved_empty`; 10:25:00 `occupied_unverified` and an alert unless she scans | the bay was emptied, so her old scan is over (Q3, attack 5) |
 | R40 | a building changes one number of §4.3, for example 5 minutes instead of 10 | the rule follows: R5 happens at 09:05:00. One row per number | EC-16 (attack 16) |
+| R41 | R5, then a car at 09:15 and Ani scans at 09:16 | stays `occupied_unverified`, no alert; her booking stays `missed` | decided by Matthew on 29 Dec, during the build (Q10): missed is final, others trusted the green sign |
+| R42 | 08:30 a car; Ani scans at 08:31 | the scan does not count: `occupied_unverified`. She scans again at 08:45: `occupied_verified` | FR-CHK-02: the check-in window opens 15 min before the start |
 
-### 3.4 Rules that must hold for any story (Hypothesis)
+### 3.4 Rules that must hold for any story (random stories)
 
 Each is tested with 500 stories that the computer makes up from the words of §4.4.
 
@@ -117,10 +120,10 @@ Each is tested with 500 stories that the computer makes up from the words of §4
 |---|---|
 | H1 | No staff sign, the sensor is heard, and its last reading is "car": the sign is never `free` |
 | H2 | No staff sign and `occupied_verified`: there is a check-in for exactly that booking |
-| H3 | Looking after every line, or only once at the end, gives the same sign and the same missed bookings (FR-OCC-08, EC-4). In these stories a late reading comes only right after a silence, as in real life |
-| H4 | A booking that was verified, or has a QR or staff check-in, is never `missed` |
+| H3 | Looking after every line, or only once at the end, gives the same sign and the same missed bookings (FR-OCC-08, EC-4). In these stories a late reading comes only right after a silence, as in real life, and nobody looks between two late readings of the same silence (§11, item 2) |
+| H4 | A booking that was verified, or got a QR or staff check-in before it was over, is never `missed` |
 
-The 500 stories are the same on every run, so the check never fails by chance on an unrelated pull request; the time limit per story is switched off for the same reason. Once at the end of the build, 20,000 fresh stories run by hand (§9, P4).
+The 500 stories are the same on every run (a fixed starting number for the random numbers), so the check never fails by chance on an unrelated pull request. A story that breaks a rule is first made shorter, by leaving out lines as long as it still breaks the rule. Once at the end of the build, 20,000 fresh stories run by hand (§9, P4).
 
 ### 3.5 Telling somebody once
 
@@ -170,7 +173,7 @@ This replaces `next_state(current, event, context, now)` in the milestone table.
 
 ### 4.2 Exact meanings (so nobody has to guess)
 
-1. **Limits:** a limit is reached at exactly its number (30 s is emptied, 29 s is not). The same everywhere.
+1. **Limits:** a limit is reached at exactly its number (30 s is emptied, 29 s is not). The same everywhere. What runs out at a moment goes before what happens at that moment: a car at exactly 09:10:00 is too late for R5.
 2. **Emptied:** the time between "empty" and the next "car" is at least 30 s and both times are known. A shorter time is a **blink**.
 3. **The car's stay** starts with "car" and goes on through blinks.
 4. **A check-in stops counting** when an "empty" that came **after** it led to "emptied" or to an empty time of unknown length. An empty time that had already begun when she checked in does not matter (R3, R25).
@@ -185,6 +188,11 @@ This replaces `next_state(current, event, context, now)` in the milestone table.
 13. **A new reading after a silence** is one received at or after the end of the silence, whatever the sensor's own clock says.
 14. **A scan for another bay** gives `wrong_bay` only if it was made while a car was there, that car is still there, and no check-in for this bay counts.
 15. **Order of the questions in `decide`:** staff sign other than `free` → sensor silent (a staff `free` comes back after the silence if it has not ended) → staff `free`: as "no car" → car there → no car.
+16. **Only what was known then.** At each moment on its walk, `decide` uses what had arrived by that moment. So a 5-second blink gives the same answer live and afterwards. Late readings that arrive together count together.
+17. **A check-in counts only while its booking is alive:** from the moment the window opens (item 8) until the booking is over: ended, checked out, cancelled or `missed` (R41, R42).
+18. **An empty time of unknown length** (`car ?`): the 10 minutes start again, as after 30 s (R11), but for item 5, item 8 and item 9 it may still be the old car (R12).
+19. **When the car leaves, its alert ends later than the sign.** The sign and `overstay` follow the sensor at once; the alert ends when the bay is emptied (30 s), so a blink does not send it twice (E2). While the car is there, an alert ends as soon as its reason is gone (R6).
+20. **Which alert:** `wrong_bay` names the scanner's booking, comes also when nobody booked this bay (FR-CHK-04), and replaces `unverified`. For `check_sensor`, a car that is there at the moment of the check-in counts as seen.
 
 ### 4.3 The numbers
 
@@ -192,7 +200,7 @@ One place, `app/domain/rules.py` (EC-16), named as in `TenantSettings` where a n
 
 ### 4.4 Try it yourself: `tools/bay_story.py`
 
-Matthew judges rules by trying them, and this slice has no screen. The same small story language is used by the tests, by Hypothesis and by this helper, so he can read the tests and turn any surprise into a new test row.
+Matthew judges rules by trying them, and this slice has no screen. The same small story language is used by the tests, by the random stories and by this helper, so he can read the tests and turn any surprise into a new test row.
 
 ```
 uv run python -m tools.bay_story "07:00 empty" "08:00 book Ani 09:00 11:00" "09:02 car" "09:04 scan Ani" "10:00 empty"
@@ -218,13 +226,13 @@ Times are `HH:MM` or `HH:MM:SS`, never going back. A line it does not understand
 | `backend/app/domain/rules.py` | the numbers | high |
 | `backend/tests/fixtures/stories.py` | the story language: a line of text → facts | medium |
 | `backend/tests/unit/test_state_machine.py` | one table: rule number, story, time, sign, alerts, missed | high |
-| `backend/tests/unit/test_any_story.py` | H1 to H4 | medium |
+| `backend/tests/unit/test_any_story.py` | H1 to H4, and the small maker of random stories | medium |
 | `backend/tests/unit/test_stories.py` | the story language refuses bad lines | low |
 | `backend/tests/unit/test_code_rules.py` | one new test: no `pragma: no cover` in `app/domain/`, so the 100 % cannot be switched off | medium |
 | `backend/tools/bay_story.py` | the helper | low |
-| `backend/pyproject.toml`, `uv.lock` | two dev packages, the coverage and Hypothesis settings | high |
+| `backend/pyproject.toml`, `uv.lock` | one dev package, the coverage settings | high |
 | `.github/workflows/backend.yml` | the `pytest` step becomes the two coverage commands | **high** |
-| `.gitignore` | `.coverage`, `.hypothesis/` | low |
+| `.gitignore` | `.coverage` | low |
 | `.claude/agents/reviewer.md` | one line (S2-20): "Read every changed existing test: does it still check the same thing?" | asks first |
 | `.claude/rules/backend.md`, `docs/process/workflow.md` §2, `README.md`, `CLAUDE.md` | the new check command | low |
 | docs, below | the documents that now say something else | medium |
@@ -233,18 +241,20 @@ Times are `HH:MM` or `HH:MM:SS`, never going back. A line it does not understand
 
 | Document | Change |
 |---|---|
-| `requirements.md` | §3: emptied 30 s, override default 60 min; FR-OCC-05 (O-5); FR-OCC-08 (the rebuild also needs the last heartbeat); FR-RES-04, FR-CHK-03, FR-CHK-04 (R12, R17, R18, R23, R29); FR-NTF-03 (Q4); O-5 closed |
+| `requirements.md` | §3: emptied 30 s, override default 60 min; FR-OCC-05 (O-5); FR-OCC-08 (the rebuild also needs the last heartbeat); FR-OCC-04 (it allows only the moves of ADR-008; R7 and R22 add new ones); FR-RES-04, FR-CHK-02 (never after the booking is over, R41), FR-CHK-03, FR-CHK-04 (R12, R17, R18, R23, R29); FR-NTF-03 (Q4); O-5 closed |
 | `interfaces.md` §C | alert kinds `check_sensor`, `booked_bay_closed`; `unverified` only when a booking is affected |
 | `openapi.yaml` | `Override.expires_in_s`: default 3600 |
 | `architecture.md` §4, §5.3 | `decide`, the diagram, the override rule |
 | `decisions.md`, `milestone-1.md` | O-5 closed; row 3 text and done mark |
 | `test-plan.md` §4, §6 | `now` is a value, not a function; lines and branches |
 | `edge-cases.md` | new cases: a blink of the sensor; a driver without a booking; parking first and booking second; a power cut |
-| `glossary.md` | property test, planted mistake (mutation testing), emptied |
+| `glossary.md` | planted mistake (mutation testing), emptied; `unknown` is missing in "Bay state machine" ("Property-based test" is already there) |
 
 **ADR-014, "Bay rules",** is written at the end of the build, after Matthew has tried the rules, and he accepts it. Accepted ADRs are not edited; ADR-014 amends ADR-008 and ADR-012.
 
 ## 5. Packages (Matthew said yes on 29 Dec, if they are safe)
+
+**Result of P1, 29 Dec: only `coverage` 7.18.0 is installed.** Smart App Control blocked the compiled file inside `hypothesis` 6.173.3 (it has one since 6.156, July 2026), and then no test at all could start on the laptop. The last version without compiled files is 6.155.7 (21 June 2026, no known problems). Matthew chose "whichever is the safest": no package. `tests/unit/test_any_story.py` makes the stories with Python's own `random`. The text below is the plan as it was before P1.
 
 | Package | Why | Brings along |
 |---|---|---|
@@ -296,8 +306,8 @@ The last two rows differ from ADR-013 (A4, A7, D7, E2). Matthew decided this on 
 
 | # | Proof |
 |---|---|
-| P1 | **First, before any code:** Smart App Control lets `hypothesis` and `coverage` run on the laptop. If not: stop and ask |
-| P2 | **One planted mistake per rule** R1 to R40 and E1 to E5: change one line of the rules, run the unit tests, note which test failed, undo. If nothing fails: add a test, then plant again. Matthew plants one himself. The file is the same before and after (compare its checksum) |
+| P1 | **First, before any code:** Smart App Control lets `hypothesis` and `coverage` run on the laptop. If not: stop and ask. **Done 29 Dec:** `coverage` runs, `hypothesis` was blocked and removed (§5) |
+| P2 | **One planted mistake per rule** R1 to R42 and E1 to E5: change one line of the rules, run the unit tests, note which test failed, undo. If nothing fails: add a test, then plant again. Matthew plants one himself. The file is the same before and after (compare its checksum) |
 | P3 | The results of P2 are logged in `docs/process/lessons.md`: rule, mistake, which test caught it, and what we learned |
 | P4 | 20,000 fresh random stories, once, by hand. Every failure becomes a row in §3 |
 | P5 | Matthew plays at least three stories of his own with `bay_story`. A surprise is a spec gap: he chooses this slice or later |
@@ -313,7 +323,7 @@ The last two rows differ from ADR-013 (A4, A7, D7, E2). Matthew decided this on 
 ## 11. Open items raised by this slice (to the handover)
 
 1. Slice 4, contract change: a sensor also sends its current reading after a restart or reconnect; otherwise a bay stays `unknown` until the next car (R10).
-2. Slice 4: when is a sensor's time "known"? How far back must the readings go? Sort them before `decide`.
+2. Slice 4: when is a sensor's time "known"? How far back must the readings go? Sort them before `decide`. After a silence, decide only when all saved readings are in (the sensor then sends `reconnected`, FR-DEV-07). Example: Wi-Fi off from 09:01 to 09:20; Ani parks at 09:03, drives out at 09:08 and is back at 09:15. A look after "empty 09:08" and before "car 09:15" would wrongly mark her `missed`.
 3. Slices 4 and 6: the silences, the alerts already sent and `over_at` (when a booking was checked out, cancelled or missed) are not stored anywhere yet (migration 002, or worked out).
 4. Slice 6: "park now" refuses a driver who parked first, because of his own car (FR-RES-02, EC-8).
 5. Slice 6: no booking may start before the bay's staff sign ends (O-5).
@@ -336,9 +346,10 @@ The last two rows differ from ADR-013 (A4, A7, D7, E2). Matthew decided this on 
 | Q7 | R20 to R22 | Matthew's own stories (P5) | a story surprises him |
 | Q8 | A staff `free` does not switch off a booking; a scan ends it (R34) | slice 7 | staff set `free` and are surprised that the sign turns amber |
 | Q9 | The next driver's scan counts when the previous driver did not scan again (R33) | milestone 2 | drivers check in to a bay with somebody else's car in it |
+| Q10 | A missed booking stays missed, also when she scans a few minutes later (R41). She needs a new booking; "park now" still refuses her because of her own car (§11, item 4) | slice 6 | drivers who are a few minutes late often lose their bay |
 | D1 | `decide` from all facts, not event by event | slice 4 | reading the facts needs many queries, or is slow |
 | D2 | The story language and `bay_story` | slice 4 (`sim_node`) | nobody uses it after this slice |
-| D3 | Hypothesis | slice 3 review | it found nothing and its tests are hard to read |
+| D3 | Random stories from our own small maker, not from Hypothesis (changed 29 Dec, §5) | slice 3 review | it found nothing; a failing story is too long to understand; we keep repairing the maker |
 | D4 | Planted mistakes by hand | slice 3 review | every mistake was caught and the list taught nothing |
 | D5 | Coverage of `app/domain/` in CI | slice 6 | tests are written only to reach 100 % |
 
