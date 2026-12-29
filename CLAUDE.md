@@ -5,8 +5,8 @@ IoT smart-parking system for one real lot (~20 bays): ESP32-S3 sensor/indicator 
 ## Layout
 
 - `backend/` — Python 3.14 + FastAPI service, Postgres, MQTT subscriber, WebSocket. Managed with `uv`.
-- `app/` — one Flutter project: `lib/driver/`, `lib/operator/`, `lib/shared/`. No cross-imports between driver and operator.
-- `firmware/` — PlatformIO (pioarduino platform, Arduino-ESP32 3.x). One firmware, `sensor` and `indicator` roles.
+- `app/` — not here yet, comes in M2. One Flutter project: `lib/driver/`, `lib/operator/`, `lib/shared/`. No cross-imports between driver and operator.
+- `firmware/` — not here yet, comes in M3. PlatformIO (pioarduino platform, Arduino-ESP32 3.x). One firmware, `sensor` and `indicator` roles.
 - `docs/` — requirements, architecture, ADRs, interface contracts, test plan, milestones.
 - `.github/` — CI workflows and PR template.
 
@@ -70,6 +70,9 @@ One service, one database, one broker, 20 bays. If a change needs a message queu
 - Explain what each change does and the design idea behind it in a few lines; Matthew is learning system design, not Dart or C syntax.
 - Small, reviewable diffs. Delete scratch files and temporary code before finishing.
 - English everywhere: code, comments, commits, docs, UI strings.
+- **Borrowed skills** (`grilling`, `tdd`, `codebase-design`, `diagnosing-bugs`) are unchanged copies, so some lines do not fit this project. This file wins: ask before deleting an existing test, stop at the third repeat of a failure, and give Matthew any Git command that changes something (`git bisect` included).
+- Where a borrowed skill says `GLOSSARY.md`, read `docs/glossary.md`.
+- When a borrowed skill asks for sub-agents, only `Explore` and `Plan` are allowed. Look a fact up yourself when a few reads will do; start a helper only for a wide search. Run the parallel designs in `DESIGN-IT-TWICE.md` only when Matthew asks for them.
 
 ## Keep this file short
 

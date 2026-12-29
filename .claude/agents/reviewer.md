@@ -19,7 +19,7 @@ Check, in this order:
 - Rule breaks: `domain/` must stay pure (no FastAPI, SQLAlchemy or MQTT imports); every route declares a role; problem-details errors; no secrets.
 - Bug fixes: does the fix remove the cause, or hide it (a cast, a field made optional, a catch-all `except`, a skipped test)? The builder should have written "cause → where fixed"; if not, ask for it.
 - Is anything hand-written that a standard library or an installed library already does (login, retries, time zones, input checks)?
-- Slice 1 only: do the pattern files named in SPEC.md make a good example for others to copy? Later slices will copy them.
+- If SPEC.md names pattern files: do they make a good example for others to copy? Later slices will copy them.
 - Docs checklist: if the change touches a message, an endpoint, a decision or a milestone status, are `interfaces.md`, `openapi.yaml`, `decisions.md` or `milestone-1.md` updated?
 
 Rules for findings:
