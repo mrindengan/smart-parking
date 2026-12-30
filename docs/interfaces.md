@@ -148,8 +148,10 @@ Base URL `https://api.<host>/v1`. All endpoints require `Authorization: Bearer <
 | `snapshot` | s → c | `{bays: [BayState…], devices: [DeviceStatus…]}` | right after auth, and after any reconnect |
 | `bay_state` | s → c | `BayState` (same schema as REST) | on every change, ≤ 1 s |
 | `device_status` | s → c | `{device_id, online, last_heartbeat_at, fw}` | on change |
-| `alert` | s → c | `{kind: "unverified"\|"wrong_bay"\|"device_offline"\|"overstay"\|"report", bay_id?, device_id?, at}` | operators only (role checked at auth) |
+| `alert` | s → c | `{kind: "unverified"\|"wrong_bay"\|"overstay"\|"check_sensor"\|"booked_bay_closed"\|"device_offline"\|"report", bay_id?, device_id?, at}` | operators only (role checked at auth) |
 | `ping` / `pong` | both | `{}` | client every 30 s; server closes after 90 s silence |
+
+Alert kinds of the bay rules (FR-NTF-03): `unverified` is sent only when somebody booked the bay; `check_sensor` means that a driver checked in at the bay but the sensor saw no car in time; `booked_bay_closed` means that staff closed a bay somebody booked. Each is sent once per cause.
 
 Reconnect: client reconnects with backoff 1→30 s; the snapshot on reconnect makes missed deltas irrelevant (no replay needed — a deliberate simplification).
 

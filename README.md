@@ -35,7 +35,7 @@ Then open <http://localhost:8000/healthz>. You should see `"db": true` and `"sta
 - **Compose says `POSTGRES_PASSWORD` is missing?** `.env` is missing or the password is empty.
 - **Changing the password later:** Postgres keeps the password it was first started with, inside its data volume. Editing `.env` afterwards does nothing until the volume is deleted (`docker compose down -v` deletes the database too).
 - **Daily work:** `docker compose up -d postgres mosquitto`, then `uv run python -m uvicorn app.main:create_app --factory --reload` in `backend/`. A saved code change restarts the API.
-- **Check command**, from `backend/` (Postgres must be running): `uv run ruff check . && uv run ruff format --check . && uv run python -m pyright && uv run python -m pytest`
+- **Check command**, from `backend/` (Postgres must be running): `uv run ruff check . && uv run ruff format --check . && uv run python -m pyright && uv run python -m coverage run -m pytest && uv run python -m coverage report`
 
 ## History
 

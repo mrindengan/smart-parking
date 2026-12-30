@@ -13,7 +13,7 @@ IoT smart-parking system for one real lot (~20 bays): ESP32-S3 sensor/indicator 
 ## Commands (run from the folder named)
 
 ```
-backend/   uv sync · uv run python -m pytest · uv run ruff check . · uv run ruff format . · uv run python -m pyright
+backend/   uv sync · uv run python -m coverage run -m pytest · uv run python -m coverage report · uv run ruff check . · uv run ruff format . · uv run python -m pyright
            docker compose up -d   (Postgres + Mosquitto + API for local dev)
 app/       flutter pub get · flutter analyze · flutter test · flutter run
 firmware/  pio run -e node_s3 · pio test -e native_test · pio run -e node_s3 -t upload

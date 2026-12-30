@@ -62,8 +62,18 @@ testpaths = ["tests"]
 pythonpath = ["."]
 filterwarnings = ["error"]
 
+# Red when a line or a branch of the bay rules was never run by a test (docs/test-plan.md section 6).
+[tool.coverage.run]
+branch = true
+source = ["app/domain"]
+
+[tool.coverage.report]
+fail_under = 100
+show_missing = true
+
 [dependency-groups]
 dev = [
+    "coverage==7.18.0",
     "httpx2>=2.18.1",
     "pyright>=1.1.414",
     "pytest>=9.2.0",

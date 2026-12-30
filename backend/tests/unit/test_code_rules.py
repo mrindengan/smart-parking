@@ -305,3 +305,31 @@ def test_u3_no_python_file_but_session_py_commits() -> None:
     assert problems == [], "write through unit_of_work, not .commit(): " + ", ".join(
         problems
     )
+
+
+# --- The 100 % of app/domain/ cannot be switched off (SPEC m1-03, section 4.5) ------------------
+
+
+def lines_hidden_from_coverage(source: str) -> list[int]:
+    """Line numbers with a comment that tells coverage to look away."""
+    pattern = re.compile(r"#\s*pragma\b.*\bno\s*(cover|branch)", re.IGNORECASE)
+    lines = enumerate(source.splitlines(), start=1)
+    return [number for number, line in lines if pattern.search(line)]
+
+
+def test_a_line_hidden_from_coverage_is_found() -> None:
+    source = "a = 1  # pragma: no cover\nb = 2\nif a:  #PRAGMA NO BRANCH\n    b = 3\n"
+
+    assert lines_hidden_from_coverage(source) == [1, 3]
+
+
+def test_no_line_of_the_domain_is_hidden_from_coverage() -> None:
+    files = sorted((BACKEND / "app" / "domain").rglob("*.py"))
+    problems = [
+        f"{path.name}:{line}"
+        for path in files
+        for line in lines_hidden_from_coverage(path.read_text(encoding="utf-8"))
+    ]
+
+    assert files
+    assert problems == [], "write a story that runs this line: " + ", ".join(problems)

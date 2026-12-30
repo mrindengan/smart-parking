@@ -53,8 +53,7 @@ Format (ADR-009): Conventional Commits, scope = top-level folder.
 ```
 feat(backend): add six-state bay state machine
 
-Pure function next_state(current, event, ctx) with one unit test per
-ADR-008 transition row. Effects (publish, notify) are returned, not
+Pure function decide(facts, now) with one story per rule of the SPEC. Effects (publish, notify) are returned, not
 performed, so the tests need no broker or database.
 
 Slice: M1-03
