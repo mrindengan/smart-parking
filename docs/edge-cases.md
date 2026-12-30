@@ -139,3 +139,54 @@ Found during a slice, not in v1. Each says where it was found and whether it was
 - **Check next time:** does a client, monitor or proxy follow a redirect? Behind a hosting proxy, can the redirect point to a wrong address (for example `http` instead of `https`)?
 - **Example:** WHEN a monitor calls `/healthz/` and does not follow redirects, THEN it must not report the API as down.
 - **v2:** **Open, decided "later" by Matthew on 21 Dec 2026 (provisional).** Nothing changed in slice 1; no test pins the default. **Checkpoint:** the hosting decision in milestone 5 (decide then whether to switch the redirect off). **Signal that "later" was wrong:** a health checker that does not follow redirects reports "down" while the API is fine.
+
+The next five were found in slice 3 (27 to 29 Dec 2026), decided by Matthew and built as rules of `specs/m1-03-state-machine/SPEC.md` §3.
+
+**EC-19 The sensor blinks**
+- **What happens:** the sensor says "empty" and a few seconds later "car", although the car never moved.
+- **Check next time:** does a short wrong reading cancel something, restart a clock or send a message twice?
+- **Example:** WHEN Ani is checked in and the sensor reads empty for 5 seconds, THEN it is still her car, and nobody gets a second alert.
+- **v2:** less than 30 seconds is a blink (R11, R12, R36, E2). **Open:** the other way round, a false "car" of a few seconds (SPEC §11 item 15, bench test).
+
+**EC-20 A driver without a booking**
+- **What happens:** somebody parks without the app. The system sees a car but cannot say whose it is.
+- **Check next time:** who is really affected by this car, and who has to know?
+- **Example:** WHEN an unknown car stands in a bay that nobody booked, THEN the sign is red and staff hear nothing. WHEN a booking starts there in 5 minutes, THEN staff hear it.
+- **v2:** R1, R16, R27. **Open:** marking a visitor as fine (milestone 4).
+
+**EC-21 Parking first, booking second**
+- **What happens:** a driver parks, and only then books that bay with "park now".
+- **Check next time:** does a rule expect things in one order only?
+- **Example:** WHEN Dewi parks at 09:05 and books at 09:07, THEN the sign stays red and she has until 09:17 to scan.
+- **v2:** R35; if somebody else had booked the bay before, she has to scan, a tap is not enough. **Open:** "park now" refuses her because of her own car (slice 6, SPEC §11 item 4).
+
+**EC-22 A power cut, or only the Wi-Fi**
+- **What happens:** the sensor is silent for a while. After a power cut nobody knows what happened; after a Wi-Fi failure the saved readings arrive late.
+- **Check next time:** what do we say about the time in which we saw nothing? What if old news arrives after we decided?
+- **Example:** WHEN the sensor is silent from 09:05 to 09:30, THEN a booking is not marked `missed` during that time.
+- **v2:** R13, R26, R39; R45 for a sensor that staff restart. **Open:** slice 4 decides only after all saved readings are in (SPEC §11 item 2).
+
+**EC-23 Something that was true for one car is used for the next**
+- **What happens:** a scan, an alert or a name stays behind after the car or the booking it belonged to is gone.
+- **Check next time:** when the car leaves or the booking ends, what still points at it?
+- **Example:** WHEN Ani's booking ended at 11:00 and a car arrives at 11:30, THEN the sign does not say that Ani stays too long.
+- **v2:** R11, R43, R44. The last two were found by playing stories, not by thinking.
+
+**EC-24 The driver came, but forgot to check in**
+- **What happens:** the sensor saw a car, but nobody said whose it was. The system then writes down something it does not know: "she never came".
+- **Check next time:** does a saved word say more than we know? What would the driver think when she reads it?
+- **Example:** WHEN Ani parks from 09:02 to 10:30 without a check-in, THEN her booking is saved as "not confirmed", not as `missed`.
+- **v2:** **Open:** slice 6 saves "not confirmed" (FR-RES-04); milestone 2 asks her in the app (FR-CHK-07).
+
+**EC-25 Staff press the wrong button**
+- **What happens:** staff want to change one bay and pick the one next to it. A driver who did nothing wrong gets the trouble.
+- **Check next time:** what does one wrong click by staff do to a driver? Does the system name what is about to change, and can it be repaired without her?
+- **Example:** WHEN staff set B2 to "free" while Ani is parked there and checked in, THEN the system asks first; until staff confirm, the sign stays red and Ani notices nothing.
+- **v2:** **Open:** slice 7 (FR-OPS-04). A full ban would take away the only help against a sensor stuck on "car".
+
+**EC-26 A stranger takes the bay while the driver is away**
+- **What happens:** Ani drives out for lunch, and a stranger parks in her bay. The system sees a car but cannot know whether she is back.
+- **Check next time:** who knows the answer right now? Can the system ask that person instead of waiting or guessing?
+- **Example:** WHEN a car comes into Ani's bay at 12:10 and she answers "No, not mine", THEN staff are alerted at once, the sign says "whose car?", and another bay is kept for her until 14:00.
+- **Something goes wrong:** WHEN she does not answer, THEN staff are alerted at 12:20. WHEN no other bay is free, THEN staff and Ani are both told so.
+- **v2:** **Open:** milestone 2 (FR-CHK-07, FR-CHK-08, FR-RES-16).

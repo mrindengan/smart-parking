@@ -50,11 +50,13 @@ jobs:
           version: "0.13.16"
       # uv installs the Python named in backend/.python-version.
       - run: uv sync --locked
-      # The same four checks as on the laptop (backend/pyproject.toml has the settings).
+      # The same checks as on the laptop (backend/pyproject.toml has the settings).
       - run: uv run ruff check .
       - run: uv run ruff format --check .
       - run: uv run python -m pyright
-      - run: uv run python -m pytest
+      - run: uv run python -m coverage run -m pytest
+      # Red when a line or branch of app/domain/ was never run by a test (SPEC m1-03, section 2).
+      - run: uv run python -m coverage report
       # Last, and also after a red step, so both results are seen. An existing test may be changed
       # only when Matthew adds the label "test-change-approved" (SPEC m1-02, rules T2 and T3).
       - name: test guard

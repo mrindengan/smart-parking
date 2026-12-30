@@ -64,7 +64,7 @@ Terms as they are used in this project. Added to as they come up; one or two sen
 
 **Authorization (authz)** — Deciding what a signed-in user is *allowed* to do. Different from authentication (proving who you are). v1 did it in the phone app by reading an `isAdmin` flag; v2 does it on the server, where the user can't change the answer.
 
-**Bay state machine** — The fixed list of states a bay can be in and the allowed moves between them. v2 states: `free`, `reserved_empty`, `occupied_verified`, `occupied_unverified`, `wrong_bay`. A state machine stops impossible situations ("free but checked in") from existing.
+**Bay state machine** — The fixed list of states a bay can be in and the allowed moves between them. v2 states: `free`, `reserved_empty`, `occupied_verified`, `occupied_unverified`, `wrong_bay`, `unknown`. A state machine stops impossible situations ("free but checked in") from existing.
 
 **CI (Continuous Integration)** — A robot that runs your tests automatically every time you push code or open a pull request, and shows a green tick or a red cross. Catches "it worked on my laptop" problems.
 
@@ -150,6 +150,8 @@ Terms as they are used in this project. Added to as they come up; one or two sen
 
 **Overstay** — A car still in the bay after the reservation ended plus a grace period. The bay stays `occupied_verified` and gets an `overstay` flag; driver and operator are told (ADR-012).
 
+**Emptied** — The bay was empty for at least 30 seconds, so the next car counts as a new one and its driver checks in again. A shorter gap is a **blink** of the sensor: the same car.
+
 **Booking gap** — Empty time kept between two bookings on the same bay (default 15 min), so the next driver can be warned and moved if the first car is still there (ADR-012).
 
 **Push notification / FCM** — A message the server sends to a phone even when the app is closed. FCM (Firebase Cloud Messaging) is Google's free delivery service for it. We use it only to deliver, not to store data or rules.
@@ -169,6 +171,8 @@ Terms as they are used in this project. Added to as they come up; one or two sen
 **State diagram** — Boxes are states, arrows are allowed transitions with the event that causes each. The bay state machine from ADR-008 drawn as one.
 
 **Pure function** — Code that takes inputs and returns an output without touching anything else (no database, no network, no clock). The bay state machine is one, so it can be tested with plain values.
+
+**Planted mistake (mutation testing)** — Changing one line of the code on purpose to see whether a test turns red. If nothing turns red, a test is missing. It checks the tests, not the code.
 
 **JWKS** — The identity provider's published set of public keys. The API fetches it once, caches it, and uses it to check JWT signatures without calling the provider on every request.
 

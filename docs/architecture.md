@@ -93,7 +93,7 @@ flowchart TB
     ws["WebSocket hub<br/>/lots/{lot}/occupancy/stream — fan-out per lot"]
     auth["Auth & RBAC<br/>verify JWT (JWKS cache) → load operator roles → require_role()"]
     svc["Domain services<br/>reservations · check-ins · overrides · invites · devices · stats"]
-    sm["Bay state machine<br/>pure function: (events, reservations, check-ins, config) → bay_state"]
+    sm["Bay state machine<br/>pure function: decide(facts, now) → bay_state, alerts, missed bookings"]
     ingest["MQTT ingest<br/>paho-mqtt client: occupancy/heartbeat/status → occupancy_event, device status"]
     pub["MQTT publisher<br/>bays/{bay}/state (retained), devices/{id}/cmd"]
     sched["Schedulers<br/>grace timers · heartbeat watchdog · retention job · stats roll-up"]
@@ -114,9 +114,9 @@ flowchart TB
 ```
 
 Design rules that make this testable:
-- **The state machine is a pure function.** Inputs in, new state out, no I/O inside. Every ADR-008 transition row is a unit test with no database.
+- **The state machine is a pure function.** The saved facts and the time go in, the answer comes out (`decide(facts, now)`), no I/O inside. It remembers nothing and works the state out from the start each time, so a restart or a late message gives the same answer. What is new since the last look (`effects`) is returned, not performed. Every rule of the slice 3 SPEC is a unit test with no database.
 - **Everything that changes a bay goes through the state machine** — sensor message, check-in, reservation timer, staff override, heartbeat loss. One door.
-- **`bay_state` is a cache of the truth**, rebuildable from `occupancy_event` + `reservation` + `check_in` (FR-OCC-08).
+- **`bay_state` is a cache of the truth**, rebuildable from `occupancy_event` + `reservation` + `check_in` + the heartbeat times (FR-OCC-08).
 - **The WebSocket hub and the MQTT publisher are both just subscribers** of state-change notifications; adding a third consumer (email alerts) adds no logic.
 
 ### Folder shape (backend/)
@@ -184,7 +184,7 @@ sequenceDiagram
   Note over A,T: If the timer fires first: no check-in → occupied_unverified (car present) or reservation missed + bay free (car absent)
 ```
 
-### 5.3 Bay state machine (ADR-008 Part 2)
+### 5.3 Bay state machine (ADR-008 Part 2, extended in slice 3)
 
 ```mermaid
 stateDiagram-v2
@@ -193,20 +193,25 @@ stateDiagram-v2
   free --> occupied_unverified: sensor occupied, no reservation
   reserved_empty --> occupied_verified: sensor occupied + check-in, bay seen empty before
   reserved_empty --> occupied_unverified: sensor occupied, grace passed, no check-in
+  reserved_empty --> wrong_bay: grace passed, driver of another bay scanned here
   reserved_empty --> free: grace passed, no car, no check-in (reservation → missed)
   occupied_unverified --> occupied_verified: matching check-in arrives
   occupied_unverified --> wrong_bay: check-in for a reservation on another bay
-  occupied_verified --> free: sensor clear (debounced), no later reservation
-  occupied_verified --> reserved_empty: sensor clear, later reservation active
-  occupied_unverified --> free: sensor clear
-  wrong_bay --> free: sensor clear
+  wrong_bay --> occupied_verified: the right driver checks in
+  occupied_verified --> occupied_unverified: driver checks out, car stays
+  occupied_verified --> reserved_empty: sensor clear, a reservation is running (also her own)
+  occupied_verified --> free: sensor clear, no reservation is running
+  occupied_unverified --> reserved_empty: sensor clear, a reservation is running
+  occupied_unverified --> free: sensor clear, no reservation is running
+  wrong_bay --> reserved_empty: sensor clear, a reservation is running
+  wrong_bay --> free: sensor clear, no reservation is running
   state "any" as any
   any --> unknown: no heartbeat > 60 s (previous state remembered)
   unknown --> any: heartbeat resumes + fresh reading → recompute
-  any --> any: staff override (source=manual, audit logged)
+  any --> any: staff set a state until a time (source=manual, audit logged)
 ```
 
-ADR-012: overstay is a flag on `bay_state`, not a state; the bay stays `occupied_verified`. A check-in counts only if the bay was seen empty since the previous reservation. Still open (O-5): when a staff override ends.
+ADR-012: overstay is a flag on `bay_state`, not a state; the bay stays `occupied_verified`. A check-in counts only if the bay was seen empty since the previous driver's car. A state set by staff ends at its end time, when staff end it, or, for `free`, when a car arrives, a restarted sensor says "car", or somebody scans or is checked in by staff (FR-OCC-05). The diagram shows the main moves; all rules with examples are in [`specs/m1-03-state-machine/SPEC.md`](specs/m1-03-state-machine/SPEC.md) §3.
 
 ## 6. Failure modes
 

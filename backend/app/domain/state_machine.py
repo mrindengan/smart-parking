@@ -37,7 +37,7 @@ class Reading:
     at: datetime  # the sensor's clock
     received_at: datetime  # our server's clock
     occupied: bool
-    time_known: bool  # False after a restart, while the sensor has no clock yet
+    time_known: bool  # False right after a restart: the sensor cannot know since when
 
 
 @dataclass(frozen=True)
@@ -77,7 +77,12 @@ class Silence:
 
 @dataclass(frozen=True)
 class Facts:
-    """Everything known about one bay. Each list is in time order."""
+    """Everything known about one bay.
+
+    Each list is in time order: readings by `at`, the others by the moment they were made or
+    began. Only bookings may come in any order. The booking of every check-in at this bay must be
+    in the list.
+    """
 
     readings: tuple[Reading, ...] = ()
     bookings: tuple[Booking, ...] = ()
@@ -127,6 +132,8 @@ def decide(facts: Facts, now: datetime, rules: Rules = DEFAULT_RULES) -> Decisio
     while nobody looked is still found. At each moment it looks twice: first with what was known
     just before (what runs out now goes first), then with what happened at that moment.
     """
+    by_start = sorted(facts.bookings, key=lambda each: (each.starts_at, each.made_at))
+    facts = replace(facts, bookings=tuple(by_start))
     found = _Found()
     for moment in _moments(facts, now, rules):
         for passed in (operator.lt, operator.le):
@@ -274,13 +281,28 @@ def _look_at_car(facts: Facts, at: datetime, found: _Found, rules: Rules) -> _Fo
         alerts = {Alert("wrong_bay", driver)}
         decision = Decision("wrong_bay", booking_id=driver, source="sensor")
     else:
-        alerts = set[Alert]()
+        alerts = _seen_too_late(facts, car, at, rules)
         if booking and at >= _warns_at(booking, car, facts, rules):
-            alerts = {Alert("unverified", booking.id)}
+            alerts |= {Alert("unverified", booking.id)}
         decision = Decision("occupied_unverified", source="sensor")
 
     decision = replace(decision, alerts=frozenset(alerts), missed=found.decision.missed)
     return replace(found, decision=decision)
+
+
+def _seen_too_late(facts: Facts, car: _Car, at: datetime, rules: Rules) -> set[Alert]:
+    """Is this the car of somebody who scanned here and was not seen before the booking ended?
+
+    We cannot know, so staff look, at the moment they would have heard "overstay" (R44).
+    """
+    before = tuple(reading for reading in facts.readings if reading.at < car.since)
+    grace = timedelta(minutes=rules.overstay_grace_min)
+    return {
+        Alert("check_sensor", booking.id)
+        for booking in facts.bookings
+        for scan in _scans_at_the_bay(booking, facts, rules)
+        if at >= booking.ends_at + grace and not _car_seen_since(scan.at, before)
+    }
 
 
 def _look_at_empty_bay(
@@ -355,14 +377,12 @@ def _sign_ends_at(sign: Override, facts: Facts) -> datetime:
     newer = facts.overrides[facts.overrides.index(sign) + 1 :]
     ends = [sign.until, sign.ended_at or sign.until, *(each.set_at for each in newer)]
     if sign.state == "free":
-        ends += [
-            check_in.at
-            for check_in in facts.check_ins
-            if check_in.for_this_bay and check_in.method != "app"
-        ]
+        # Also the scan of a driver who booked another bay: she stands here, so a car may be here.
+        ends += [c.at for c in facts.check_ins if c.method != "app"]
         was_there = False
         for reading in facts.readings:
-            if reading.occupied and not was_there:
+            # After a restart the sensor has looked again, so its "car" is news (R45).
+            if reading.occupied and not (was_there and reading.time_known):
                 ends.append(reading.at)
             was_there = reading.occupied
     return min(end for end in ends if end >= sign.set_at)
@@ -527,19 +547,33 @@ def _counts(check_in: CheckIn, facts: Facts, car: _Car, rules: Rules) -> bool:
         return False
     if car.left_at and check_in.at < car.left_at:
         return False
+    if car.since >= booking.ends_at:
+        return False
     if check_in.method == "staff" and _car_there_at(check_in.at, facts.readings):
         return True  # a person looked at the car that was there
     before = facts.bookings[: facts.bookings.index(booking)]
-    return all(_car_came_after(earlier, facts, car, rules) for earlier in before)
+    # "Park now" while this car was there already: she parked first and booked second (R35).
+    # A tap does not show that: it can come from anywhere.
+    parked_first = (
+        check_in.method != "app"
+        and booking.starts_at <= booking.made_at
+        and car.since <= booking.made_at
+    )
+    return all(
+        _not_the_car_of(earlier, facts, car, rules, parked_first) for earlier in before
+    )
 
 
-def _car_came_after(booking: Booking, facts: Facts, car: _Car, rules: Rules) -> bool:
+def _not_the_car_of(
+    booking: Booking, facts: Facts, car: _Car, rules: Rules, parked_first: bool
+) -> bool:
     """Is it certain enough that this is not the car of that earlier booking?"""
     if car.earliest >= min(booking.ends_at, booking.over_at or booking.ends_at):
         return True
-    if not car.emptied_at or car.emptied_at < _opens_at(booking, rules):
+    emptied = car.emptied_at and car.emptied_at >= _opens_at(booking, rules)
+    if not emptied and not parked_first:
         return False
-    # The bay was emptied during that booking. Did its driver come back and check in again?
+    # There is a good reason to think so, unless its driver checked in for this very car.
     return not any(
         check_in.booking_id == booking.id and _counts(check_in, facts, car, rules)
         for check_in in facts.check_ins

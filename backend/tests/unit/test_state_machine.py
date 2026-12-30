@@ -71,6 +71,8 @@ A_NORMAL_DAY = [
         "09:17:00",
         "free; missed Dewi",
     ),
+    # A scan of somebody else does not keep Ani's bay.
+    ("R5", [*ANI_AND_BUDI, "08:50 scan Budi"], "09:10:00", "free; missed Ani"),
     # She scans after the alert.
     ("R6", [*ANI, "09:05 car", "09:20 scan Ani"], "09:20", "occupied_verified Ani"),
     # Somebody who booked another bay stands in hers.
@@ -386,6 +388,51 @@ LEAVING_AND_THE_NEXT_DRIVER = [
         "09:50",
         "occupied_verified Xena overstay; alert overstay Xena",
     ),
+    # The sensor says "empty" twice: the 30 seconds run from the first one.
+    (
+        "R11",
+        [*ANI_PARKED, "10:00:00 empty", "10:00:20 empty", "10:00:35 car"],
+        "10:00:35",
+        "reserved_empty Ani",
+    ),
+    # After a gap of unknown length it may still be Ani's car, also when the gap looks long.
+    (
+        "R12",
+        [*ANI_AND_BUDI_ANI_PARKED, "11:05 empty", "11:06 car ?", "11:07 scan Budi"],
+        "11:07",
+        "occupied_unverified",
+    ),
+    # Staff check Budi in while there is no car: nobody looked at a car.
+    (
+        "R28",
+        [
+            *ANI_AND_BUDI_ANI_PARKED,
+            "11:05:00 empty",
+            "11:05:03 staff-checkin Budi",
+            "11:05:05 car",
+        ],
+        "11:05:05",
+        "occupied_verified Ani",
+    ),
+    # A booking that is missed or cancelled is over: it does not stand in the next driver's way.
+    (
+        "4.2-5",
+        [*ANI, "09:15 book Dewi 09:15 10:15", "09:20 car", "09:21 scan Dewi"],
+        "09:21",
+        "occupied_verified Dewi; missed Ani",
+    ),
+    (
+        "4.2-5",
+        [
+            *ANI,
+            "08:50 cancel Ani",
+            "08:55 book Dewi 09:00 10:00",
+            "09:01 car",
+            "09:02 scan Dewi",
+        ],
+        "09:02",
+        "occupied_verified Dewi",
+    ),
 ]
 
 
@@ -403,6 +450,12 @@ def test_leaving_and_the_next_driver(
 STRANGER = [*ANI, "08:00 car"]
 UNVERIFIED = "occupied_unverified; alert unverified Ani"
 CHECK_SENSOR = "reserved_empty Ani; alert check_sensor Ani"
+ANI_CHECKED_OUT_DEWI_TAPS = [
+    *ANI_PARKED,
+    "10:00 checkout Ani",
+    "10:02 book Dewi 10:00 11:00",
+    "10:03 tap Dewi",
+]
 DEWI_PARKS_FIRST = ["07:00 empty", "09:05 car", "09:07 book Dewi 09:00 10:00"]
 
 STRANGERS_AND_UNUSUAL_CHECK_INS = [
@@ -521,6 +574,13 @@ STRANGERS_AND_UNUSUAL_CHECK_INS = [
     ),
     ("R27", [*STRANGER, "09:30 empty"], "09:39:59", "reserved_empty Ani"),
     ("R27", [*STRANGER, "09:30 empty"], "09:40:00", "free; missed Ani"),
+    # The alert ends after 30 seconds, also when the sensor falls silent right after that.
+    (
+        "4.2-19",
+        [*STRANGER, "09:30:00 empty", "09:30:10 silent"],
+        "09:35",
+        "unknown",
+    ),
     # Dewi parks first and books second.
     ("R35", DEWI_PARKS_FIRST, "09:07", "occupied_unverified"),
     ("R35", DEWI_PARKS_FIRST, "09:16:59", "occupied_unverified"),
@@ -535,6 +595,144 @@ STRANGERS_AND_UNUSUAL_CHECK_INS = [
         [*DEWI_PARKS_FIRST, "09:08 scan Dewi"],
         "09:08",
         "occupied_verified Dewi",
+    ),
+    # The same when an earlier booking was cancelled, or checked out by mistake.
+    (
+        "R35",
+        [
+            *ANI,
+            "08:30 car",
+            "08:40 cancel Ani",
+            "09:02 book Dewi 09:00 10:00",
+            "09:03 scan Dewi",
+        ],
+        "09:03",
+        "occupied_verified Dewi",
+    ),
+    (
+        "R35",
+        [
+            *ANI_PARKED,
+            "10:00 checkout Ani",
+            "10:02 book Ani2 10:00 11:00",
+            "10:03 scan Ani2",
+        ],
+        "10:03",
+        "occupied_verified Ani2",
+    ),
+    # A tap is not enough then: it can come from anywhere, and this may still be Ani's car.
+    ("R35", ANI_CHECKED_OUT_DEWI_TAPS, "10:03", "occupied_unverified"),
+    (
+        "R35",
+        ANI_CHECKED_OUT_DEWI_TAPS,
+        "10:12:00",
+        "occupied_unverified; alert unverified Dewi",
+    ),
+    (
+        "R35",
+        [*ANI_CHECKED_OUT_DEWI_TAPS, "10:05 empty"],
+        "10:15:00",
+        "free; missed Dewi",
+    ),
+    (
+        "R35",
+        [*ANI_CHECKED_OUT_DEWI_TAPS, "10:05 scan Dewi"],
+        "10:05",
+        "occupied_verified Dewi",
+    ),
+    (
+        "R35",
+        [*ANI_CHECKED_OUT_DEWI_TAPS, "10:05 staff-checkin Dewi"],
+        "10:05",
+        "occupied_verified Dewi",
+    ),
+    # Nobody else booked: a tap is enough.
+    (
+        "R35",
+        [*DEWI_PARKS_FIRST, "09:08 tap Dewi"],
+        "09:08",
+        "occupied_verified Dewi",
+    ),
+    # But not when we know whose car it is, or when he booked for later.
+    (
+        "R35",
+        [*ANI_PARKED, "11:05 book Dewi 11:00 12:00", "11:06 scan Dewi"],
+        "11:06",
+        "occupied_verified Ani",
+    ),
+    (
+        "R35",
+        [
+            *ANI_PARKED,
+            "10:00 checkout Ani",
+            "10:05 book Budi 11:15 12:15",
+            "11:12 scan Budi",
+        ],
+        "11:12",
+        "occupied_unverified; alert unverified Budi",
+    ),
+    # The bay was empty when Dewi booked, and nobody knows for how long: it may be Ani's old car.
+    (
+        "R35",
+        [
+            *ANI_PARKED,
+            "10:00 checkout Ani",
+            "10:01 empty",
+            "10:02 book Dewi 10:00 11:00",
+            "10:03 car ?",
+            "10:04 scan Dewi",
+        ],
+        "10:04",
+        "occupied_unverified",
+    ),
+    # Every earlier booking is asked, not only the first one: this is Xena's car.
+    (
+        "R35",
+        [
+            "07:00 empty",
+            "07:10 book Ani 07:30 08:00",
+            "07:20 book Xena 08:15 08:45",
+            "07:40 cancel Ani",
+            "08:16 car",
+            "08:17 scan Xena",
+            "09:01 book Dewi 09:00 10:00",
+            "09:02 scan Dewi",
+        ],
+        "09:02",
+        "occupied_verified Xena overstay; alert overstay Xena; missed Ani",
+    ),
+    # Booked at exactly the start: still parked first.
+    (
+        "R35",
+        [
+            *ANI,
+            "08:30 car",
+            "08:40 cancel Ani",
+            "09:00 book Dewi 09:00 10:00",
+            "09:03 scan Dewi",
+        ],
+        "09:03",
+        "occupied_verified Dewi",
+    ),
+    # A car at exactly the end of Ani's booking is not hers.
+    (
+        "4.2-5",
+        [
+            *ANI,
+            "08:01 book Budi 11:15 12:15",
+            "08:55 scan Ani",
+            "11:00:00 car",
+            "11:01 scan Budi",
+        ],
+        "11:01",
+        "occupied_verified Budi",
+    ),
+    # "car ?" after her booking: perhaps still her car, so staff look (R44), but no overstay.
+    (
+        "R44",
+        [*ANI_PARKED, "10:50 empty", "10:55 scan Ani", "11:05 car ?"],
+        "11:11",
+        "occupied_unverified; alert check_sensor Ani",
     ),
     # Cici scans a bay that is empty, or where Ani is parked.
     ("R37", [*ANI, "08:50 scan-other Cici"], "08:50", "reserved_empty Ani"),
@@ -585,6 +783,59 @@ STRANGERS_AND_UNUSUAL_CHECK_INS = [
     ),
     # Nobody looked while it happened: the answer is the same.
     ("R38", [*ANI, "09:15 car"], "09:20", "occupied_unverified; missed Ani"),
+    # The sensor sees a car only after her booking ended. Hers or a stranger's? Staff look.
+    (
+        "R44",
+        [*ANI, "08:55 scan Ani", "10:59:59 car"],
+        "11:00:00",
+        "occupied_verified Ani",
+    ),
+    (
+        "R44",
+        [*ANI, "08:55 scan Ani", "11:00:00 car"],
+        "11:09:59",
+        "occupied_unverified",
+    ),
+    (
+        "R44",
+        [*ANI, "08:55 scan Ani", "11:00:00 car"],
+        "11:10:00",
+        "occupied_unverified; alert check_sensor Ani",
+    ),
+    (
+        "R44",
+        [*ANI, "08:55 scan Ani", "11:30 car"],
+        "11:30",
+        "occupied_unverified; alert check_sensor Ani",
+    ),
+    # She checked out, so it is not her car.
+    (
+        "R44",
+        [*ANI, "08:55 scan Ani", "10:50 checkout Ani", "11:30 car"],
+        "11:30",
+        "occupied_unverified",
+    ),
+    # The next car, and a car after one that the sensor did see: nothing to check.
+    (
+        "R44",
+        [*ANI, "08:55 scan Ani", "11:30 car", "11:40 empty", "11:50 car"],
+        "11:50",
+        "occupied_unverified",
+    ),
+    ("R44", [*ANI_PARKED, "10:00 empty", "11:30 car"], "11:30", "occupied_unverified"),
+    # Budi scans: now we know whose car it is.
+    (
+        "R44",
+        [*ANI_AND_BUDI, "08:55 scan Ani", "11:05 car"],
+        "11:25:00",
+        "occupied_unverified; alert check_sensor Ani; alert unverified Budi",
+    ),
+    (
+        "R44",
+        [*ANI_AND_BUDI, "08:55 scan Ani", "11:05 car", "11:16 scan Budi"],
+        "11:16",
+        "occupied_verified Budi",
+    ),
     # Section 4.2, item 7: Budi scanned at the bay while Ani's car was still there.
     (
         "4.2-7",
@@ -665,6 +916,16 @@ SILENT_SENSOR = [
         [*NOBODY_THEN_SILENT, "09:30 back", "09:30 car"],
         "09:39:59",
         "reserved_empty Ani",
+    ),
+    # An alert ends with its booking, also when the sensor falls silent right after that.
+    ("4.2-16", [*ANI, "08:55 scan Ani", "10:59:30 silent"], "11:05", "unknown"),
+    ("4.2-16", [*STRANGER, "08:56 cancel Ani", "08:56:10 silent"], "09:00", "unknown"),
+    # At 09:17 we still saw an empty bay, so Dewi is missed.
+    (
+        "R26",
+        ["07:00 empty", "09:07 book Dewi 09:00 10:00", "09:16:30 silent"],
+        "09:20",
+        "unknown; missed Dewi",
     ),
     # Silent until after her booking: nobody can say whether she came.
     (
@@ -943,6 +1204,34 @@ STAFF_SIGNS = [
         "10:00",
         "free",
     ),
+    # After a restart the sensor has looked again, so its "car" ends a staff "free".
+    ("R45", [*STUCK_ON_CAR, "09:40 car ?"], "09:40", "occupied_unverified"),
+    (
+        "R45",
+        [*STUCK_ON_CAR, "09:30 silent", "09:40 back", "09:40 car ?"],
+        "11:59",
+        "occupied_unverified",
+    ),
+    ("R45", [*STUCK_ON_CAR, "09:40 car ?", "10:00 empty"], "10:00", "free"),
+    (
+        "R45",
+        [*STUCK_ON_CAR, "09:40 car ?", "09:50 staff free until 12:00"],
+        "11:59",
+        "free",
+    ),
+    # Ani has booked: it may be her car, so she gets her 10 minutes.
+    (
+        "R45",
+        [*ANI, "08:00 car", "08:30 staff free until 12:00", "09:05 car ?"],
+        "09:14:59",
+        "reserved_empty Ani",
+    ),
+    (
+        "R45",
+        [*ANI, "08:00 car", "08:30 staff free until 12:00", "09:05 car ?"],
+        "09:15:00",
+        UNVERIFIED,
+    ),
     # Staff say "no car here", and Ani has booked: the booking rules go on.
     ("R34", ANI_AND_A_STUCK_SENSOR, "08:44:59", "free"),
     ("R34", ANI_AND_A_STUCK_SENSOR, "08:45:00", "reserved_empty Ani"),
@@ -979,6 +1268,25 @@ STAFF_SIGNS = [
         [*ANI_AND_A_STUCK_SENSOR, "09:15 scan Ani"],
         "09:15",
         "occupied_unverified; missed Ani",
+    ),
+    # Cici booked another bay, but she stands here: never green over a car that may be hers.
+    (
+        "4.2-12",
+        [*STUCK_ON_CAR, "09:20 scan-other Cici"],
+        "09:20",
+        "wrong_bay Cici; alert wrong_bay Cici",
+    ),
+    (
+        "4.2-12",
+        [*ANI_AND_A_STUCK_SENSOR, "09:03 scan-other Cici"],
+        "09:12:59",
+        "reserved_empty Ani",
+    ),
+    (
+        "4.2-12",
+        ["07:00 empty", "09:00 staff free until 12:00", "09:20 scan-other Cici"],
+        "09:20",
+        "free",
     ),
     # Staff looked, so the bay was empty, also when the next car comes within 30 seconds.
     (
@@ -1191,6 +1499,12 @@ TOLD_ONCE = [
         [*ANI_NOT_CHECKED_IN, "09:20:00 empty", "09:20:30 car", "09:30:30 look"],
         [("09:15", "alert unverified Ani"), ("09:30:30", "alert unverified Ani")],
     ),
+    # Her car was not seen, and now a car is there after her booking: worth a second look.
+    (
+        "R44",
+        [*ANI, "08:55 scan Ani", "09:10 look", "11:00 look", "11:30 car", "11:31 look"],
+        [("09:10", "alert check_sensor Ani"), ("11:30", "alert check_sensor Ani")],
+    ),
     # Staff close the bay and open it again: the first alert is not repeated.
     (
         "E2",
@@ -1306,3 +1620,27 @@ def test_r40_the_rule_follows_the_number(
     moment = tell([*story, f"{at} look"], rules)[-1]
 
     assert show(decide(moment.facts, moment.now, rules)) == expected
+
+
+@pytest.mark.parametrize(
+    "story",
+    [
+        [*ANI_AND_BUDI_ANI_PARKED, "11:16 scan Budi"],
+        # Both start at 09:00. Ani booked first, and it is her car.
+        [
+            *ANI,
+            "08:50 car",
+            "08:51 scan Ani",
+            "08:55 checkout Ani",
+            "08:56 book Dewi 09:00 11:00",
+            "09:01 scan Dewi",
+        ],
+    ],
+)
+def test_the_order_of_the_bookings_does_not_matter(story: list[str]) -> None:
+    moment = tell(story)[-1]
+    other_order = replace(moment.facts, bookings=moment.facts.bookings[::-1])
+
+    assert show(decide(other_order, moment.now)) == show(
+        decide(moment.facts, moment.now)
+    )

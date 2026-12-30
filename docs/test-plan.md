@@ -36,7 +36,7 @@
 
 | Area | Requirements | Level | Test ideas (one line each; each becomes a test name) |
 |---|---|---|---|
-| State machine | FR-OCC-04/05/06/07/08, ADR-008 Part 2 | L1 | one test per transition row; "rebuild from events equals stored state"; override then sensor change; unknown then resume |
+| State machine | FR-OCC-04/05/06/07/08, ADR-008 Part 2 | L1 | one story per rule of the slice 3 SPEC §3; 500 made-up stories: looking after every line or once at the end gives the same answer; one planted mistake per rule was caught |
 | Reservations | FR-RES-02…08 | L1, L2 | overlap → 409 `bay_overlap`; vehicle busy → 422; 4th upcoming → 422; 20-min window → `window_too_short`; 8 days ahead → `too_far_ahead`; cancel after grace → 409; extend blocked by next; missed after grace; overstay flag keeps `occupied_verified` |
 | Gap and blocked bay (ADR-012) | FR-RES-02/03/06/08/10…15, FR-CHK-03/04 | L1, L2 | 10:07 start → `not_on_time_block`; start inside the gap → `bay_overlap`; changed gap leaves old bookings alone; early check-out frees the gap; "park now" at 10:52 gives until 11:02; scan while the previous car is still there → `bay_not_seen_empty`, state unchanged; blocked 5 min before start → moved once; sorted three ways; disabled stays disabled; sensor offline → no move; no bay free → operator alert, no `missed` |
 | Check-in | FR-CHK-02…06 | L1, L2 | before window → 409; matching → verified; other bay → `wrong_bay` + flag; check-out recomputes; `method` recorded |
@@ -59,7 +59,7 @@
 - **Fixtures:** `tests/fixtures/`: 1 tenant, 1 lot "Bench", 4 bays B1–B4, 1 device `nd-0001` with channels 0–3 → B1–B4, 2 drivers with 1 vehicle each, 1 owner, 1 staff. Loaded by a seed script used by both tests and the local dev stack.
 - **`backend/tools/sim_node.py`** — a Python MQTT client that behaves exactly like a node per `interfaces.md` §A: heartbeat every 15 s, scripted occupancy changes (`scenario.yaml`: "B2 occupied at +5 s, free at +90 s"), buffer-and-flush when told to "lose Wi-Fi", Last Will. Used by L3/L4 and by Matthew for demos until the board is in hand.
 - **Recorded payloads:** `tests/contract/mqtt/*.json`, `tests/contract/http/*.http` — the examples in `interfaces.md` are copied here verbatim; changing the contract means changing these files in the same PR.
-- **Time control:** the state machine and schedulers take a `now()` function so tests advance a fake clock (no sleeping 10 minutes for a grace test).
+- **Time control:** the state machine gets the time as a value (`now`), so a test names any moment it wants; schedulers take a `now()` function so tests advance a fake clock (no sleeping 10 minutes for a grace test).
 - **Dev auth:** `AUTH_MODE=dev` lets tests mint JWTs with a local key; `AUTH_MODE=supabase` verifies real JWKS. Same verification code path, different key source — tests never bypass the check.
 
 ## 5. CI pipeline (GitHub Actions)
@@ -67,7 +67,7 @@
 ```
 on: pull_request, push to main
 jobs:
-  backend:   uv sync → ruff check → ruff format --check → pyright (ADR-013 E3) → pytest (L1–L4) with services: postgres:16, eclipse-mosquitto:2
+  backend:   uv sync → ruff check → ruff format --check → pyright (ADR-013 E3) → pytest (L1–L4), run by coverage → coverage report (§6), with services: postgres:16, eclipse-mosquitto:2
              → openapi diff: export FastAPI spec, compare to docs/openapi.yaml (fail on diff)
              → pip-audit
   firmware:  pio run -e native_test (L5) → pio run -e node_s3 (L6)   [only when firmware/** changes]
@@ -81,7 +81,7 @@ Path filters keep PRs fast. `main` is protected: CI green + Matthew's own review
 **Since slice 2** the `backend` job has a `postgres:16` service, because the database rules are tested against a real Postgres of the same major version as Compose. Its last step, **test guard** (pull requests only), is red when an existing `assert`, `pytest.raises`, `def test_` line, or a line of a table or capitals constant in `tests/` is changed or removed, or a skip is added. The label `test-change-approved` lets such a change pass.
 
 ## 6. Coverage and quality floors
-- Backend `domain/` (state machine, rules): **100 % line coverage** — it is pure logic and small.
+- Backend `domain/` (state machine, rules): **100 % of the lines and branches** — it is pure logic and small. `coverage report` fails below that, on the laptop and in CI; a test forbids `pragma: no cover` there.
 - Backend overall: ≥ 80 %. Firmware host-tested logic: ≥ 80 %. App: widget tests for every state-rendering widget; no coverage number (UI coverage is a poor signal).
 - Flaky tests are bugs: a test that fails once without a code change gets fixed or deleted in the same week.
 

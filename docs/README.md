@@ -11,7 +11,7 @@ Read in this order when you meet the project for the first time.
 | [`requirements.md`](requirements.md) | Functional and non-functional requirements in EARS form, each traced to an ADR; default parameters; retention table; open items |
 | [`architecture.md`](architecture.md) | C4 diagrams (Mermaid), data flows, bay state diagram, failure modes, local / bench / real deployment and cost |
 | [`decisions.md`](decisions.md) | One-line index of all Architecture Decision Records (ADRs) and the positions still provisional |
-| [`decisions/`](decisions/) | The full ADRs `001`–`013`: context, options, trade-offs, decision, rejected options, open risks. Accepted ADRs are never edited; a later ADR supersedes them |
+| [`decisions/`](decisions/) | The full ADRs `001`–`014`: context, options, trade-offs, decision, rejected options, open risks. Accepted ADRs are never edited; a later ADR supersedes them |
 | [`interfaces.md`](interfaces.md) | MQTT, REST and WebSocket contracts in plain language; conventions, error codes, change control |
 | [`openapi.yaml`](openapi.yaml) | Machine-readable REST contract (OpenAPI 3.1); the Dart client is generated from it; CI diffs FastAPI's output against it |
 | [`hardware-spec.md`](hardware-spec.md) | Board, pin map, sensors, matrix power design, alternative indicators, BOM, bench checklist |

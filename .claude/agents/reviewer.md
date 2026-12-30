@@ -14,7 +14,7 @@ Look only at:
 
 Check, in this order:
 - Does every WHEN/THEN example in the spec have a test, and does it pass? Run the spec's check command and show its output.
-- Were existing tests weakened? Run `bash .claude/hooks/test-guard.sh --all` and show the result.
+- Were existing tests weakened? Run `bash .claude/hooks/test-guard.sh --all` and show the result. Read every changed existing test: does it still check the same thing?
 - Does the change do anything the spec lists as "not included", or anything not asked for?
 - Rule breaks: `domain/` must stay pure (no FastAPI, SQLAlchemy or MQTT imports); every route except `GET /healthz` declares a role; problem-details errors; no secrets.
 - Bug fixes: does the fix remove the cause, or hide it (a cast, a field made optional, a catch-all `except`, a skipped test)? The builder should have written "cause → where fixed"; if not, ask for it.

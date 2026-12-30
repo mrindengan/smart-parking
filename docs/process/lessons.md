@@ -45,6 +45,21 @@ Three per slice, plus one for every surprise during the build. Label: **spec gap
 | 29 Dec 2026 | M1-03 | spec gap | Smart App Control blocked the compiled file inside `hypothesis`, and then no test at all could start, because pytest loads it by itself. Found in the first step, before any code. Matthew chose the safest way: no package, our own small story maker (SPEC m1-03 §5). Next time: the safety check before a package also asks "does it contain compiled files?", because an unsigned one can be blocked on this laptop. |
 | 29 Dec 2026 | M1-03 | spec gap | H4 ("a booking with a scan is never missed") contradicted R5 for a driver who scans just after her booking was missed. Found by walking a second time through the rows, after Claude had already said that nothing was in the way. Matthew decided: missed is final (R41). Next time: before "nothing blocks the build", test every "always" and "never" sentence against the rows. |
 | 29 Dec 2026 | M1-03 | spec gap | H3 did not hold when somebody looks between two saved readings that arrive after a silence. H3 is more exact now, and slice 4 must wait until all saved readings are in (SPEC m1-03 §11, item 2). |
+| 29 Dec 2026 | M1-03 | spec gap | Playing a story by hand showed a false "wrong bay" alert: Cici scans Ani's code by mistake, and after Ani's check-out the sign blamed Cici. New rule R43. Next time: after a new rule, also play what happens **after** the story ends. |
+| 29 Dec 2026 | M1-03 | spec gap | Reading made-up stories showed "Ani overstays" for a stranger who came after her booking had ended. None of the four "always true" rules was broken: the computer made the story, but reading it showed that the answer was odd. New rule R44. Next time: also read some of the random stories, not only their result. |
+| 29 Dec 2026 | M1-03 | note | A test that passes at once proves nothing yet. In steps 6 to 9 mistakes were planted right after each step: 13 stories were missing, and one piece of code did nothing (removed). At the end all 49 mistakes (50 with R45, added after the review) were caught. Next time: plant mistakes per step, not only at the end. |
+| 29 Dec 2026 | M1-03 | spec gap | Asked "what would you want to happen?" about a driver who parks but forgets to scan, Matthew said "she came"; the system said `missed`. All tests were green, because they only check that the rule is followed, not that it is fair. Goes to slice 6 and milestone 2 (FR-RES-04, FR-CHK-07). Next time: ask for the wish first, show the answer after. |
+| 29 Dec 2026 | M1-03 | spec gap | The same question about staff who press the wrong bay: the sign turned amber over Ani's car, and she had to scan again for a mistake that was not hers. Matthew wants staff to be asked first (slice 7, FR-OPS-04). Next time: for every button, also play the wrong press. |
+| 29 Dec 2026 | M1-03 | spec gap | And about a stranger in Ani's bay during lunch: Matthew wants staff there immediately and another bay for Ani. An immediate alert would fire for every normal arrival, so the app asks Ani first (milestone 2, EC-26). Next time: when a rule has to wait because the system does not know something, ask who does know. |
+| 30 Dec 2026 | M1-03 | mistake | The reviewer found a green sign over a car: staff set `free`, and a driver who booked another bay parks there and scans. Cause: only scans for this bay ended the staff sign, although the SPEC says "any QR scan" → fixed in `_sign_ends_at`. No made-up story could find it, because the rule "never green over a car" (H1) leaves out staff signs. Next time: for every "always true" rule, ask what it leaves out, and test that part by hand. |
+| 30 Dec 2026 | M1-03 | mistake | The reviewer found that a scan after "park now" did not count when an earlier booking of the bay had been cancelled or checked out by mistake. Cause: the rule asked only about the bay being emptied, not about who parked first → fixed in `_counts` (R35). Next time: play each "park now" story again with a cancelled booking before it. |
+| 30 Dec 2026 | M1-03 | spec gap | A restarted sensor that says "car" left a staff `free` green. Matthew decided: red (R45, SPEC §12 Q13). Next time: for every sign, ask what a restart of the sensor means. |
+| 30 Dec 2026 | M1-03 | note | Five rules had a planted mistake that was caught, and still a second way to break them that no test saw. One mistake per rule is too few for a rule with two halves. Next time: one planted mistake for each "and", "or" and "unless" in the rule. |
+| 30 Dec 2026 | M1-03 | note | Fresh runs of made-up stories failed twice, but no rule was broken: two tests of the story maker itself are true only for the usual 500 stories. They now always use those. It also showed that "stays too long" is rare in the made-up stories (3 of 500), so that rule rests mainly on the hand-written ones. Next time: keep the whole output of a long run, not only its last line. |
+| 30 Dec 2026 | M1-03 | mistake | The second review found that Claude's fix after the first one went too far: with "park now" and a tap from home, Dewi took over Ani's car after Ani's check-out. Cause: the new reason "she parked first" also trusted a tap → fixed in `_counts` (R35, Matthew decided Q14). It also found five ways to break the fixes that no test noticed. Next time: a fix after a review gets its own review and its own planted mistakes. |
+| 30 Dec 2026 | M1-03 | lesson 1 of 3 | Asking "what would you want to happen?" before showing the answer found three gaps that all tests had missed. Tests show that a rule is followed, not that it is fair. Next time: three such situations per slice, before the code is finished. |
+| 30 Dec 2026 | M1-03 | lesson 2 of 3 | Every kind of check found something else: playing and reading stories found R43 and R44, planted mistakes found 13 missing stories, the reviewer found a wrong green sign. None could replace another. Next time: keep all of them for a high-risk slice; a low-risk slice needs fewer. |
+| 30 Dec 2026 | M1-03 | lesson 3 of 3 | Explaining the slice in five sentences and predicting findings did not work for Matthew: it felt like a test. Describing a situation did work. Next time: propose this change to `workflow.md` §2c at the slice 3 review (N-7). |
 
 ## Checks added ("twice = a check")
 
@@ -54,6 +69,69 @@ Three per slice, plus one for every surprise during the build. Label: **spec gap
 | 24 Dec 2026 | The test guard did not see a changed expected answer (M1-01: in a table; M1-02: in `A, B = ...`) | **Added:** guard test "one of two constants on a line" in `.claude/hooks/test-test-guard.sh` |
 | 26 Dec 2026 | The test guard had a hole for the third time (repeated lines) | **Added:** fifteen guard tests ("twice: …", the message, a missing program) in `.claude/hooks/test-test-guard.sh` |
 
+## Planted mistakes of slice 3
+
+29 Dec 2026, SPEC m1-03 §9 (P2, P3); all planted again on 30 Dec after the review, with R45. For every rule one mistake was planted in a copy of `state_machine.py`, one at a time. **All 50 were caught, each by a story of that same rule** in `backend/tests/unit/test_state_machine.py`; most of them by stories of other rules too. The real file had the same checksum before and after.
+
+**What we learned:** five rules hang on a single story (R23, R28, R32, R37, R39): keep those rows. "Off by one moment" mistakes (R2, R9, R10, R11) are caught only because the stories look exactly at the limit and one second before it. Two extra looks in the walk (the start of a silence, the opening of the window) never change an answer; they stay, so that the list of moments is easy to check.
+
+**Planted by Matthew himself:** one condition in `_scans_at_the_bay` was switched off with a `#`, so that a tap ("I'm here") keeps the bay like a scan. Two of 271 tests turned red: the stories of R18 and R34, the only two rules about a tap. After the undo all 271 were green again and the checksum was the same.
+
+**20,000 fresh random stories (P4), once, by hand:** H1 to H4 held in every story. The run did find a weakness in our own story maker: a failing story with `silent` and `back` could not be made shorter, because the two lines must go together. It now also tries to leave out two lines at once.
+
+| Rule | Planted mistake |
+|---|---|
+| R1 | an unknown car shows green |
+| R2 | the window opens a moment later |
+| R3 | a scan before the car does not count |
+| R4 | her 10 minutes do not wait for her car |
+| R5 | park now: the 10 minutes run from the start |
+| R6 | a scan after the 10 minutes does not count |
+| R7 | wrong bay: staff hear nothing |
+| R8 | after she left, the bay is not kept |
+| R9 | overstay starts a moment later |
+| R10 | silent starts a moment later |
+| R11 | 30 seconds is still a blink |
+| R12 | the next driver's scan always counts |
+| R13 | a power cut cancels her scan |
+| R14 | the sensor wins from staff |
+| R15 | a repeated car counts as arriving |
+| R16 | staff hear about the stranger at the start |
+| R17 | a scan without a car: staff hear nothing |
+| R18 | a tap keeps the bay too |
+| R19 | her 10 minutes run while staff close the bay |
+| R20 | blue wins from a red staff sign |
+| R21 | staff free stays green while silent |
+| R22 | her check-in counts after check-out |
+| R23 | Cici's scan wins at once |
+| R24 | red turns amber over a car |
+| R25 | a scan is worth nothing after an hour |
+| R26 | missed is decided while silent |
+| R27 | her 10 minutes run while a stranger blocks the bay |
+| R28 | a staff check-in is like any other |
+| R29 | the bay was emptied, but that is ignored |
+| R30 | a cancelled booking goes on |
+| R31 | a bay nobody ever heard from is green |
+| R32 | Ani's second scan does not protect her |
+| R33 | Ani's old scan still blocks Budi |
+| R34 | her scan does not end staff free |
+| R35 | park now over her own car: alert at once |
+| R36 | every blink is a new car |
+| R37 | a scan in an empty bay sticks to the next car |
+| R38 | only the last moment is looked at |
+| R39 | a late reading counts from its arrival |
+| R40 | one number is written into the code |
+| R41 | a late scan brings a missed booking back |
+| R42 | a scan before the window counts |
+| R43 | Cici's scan counts after Ani's check-out |
+| R44 | a car after her booking is still hers |
+| R45 | a restarted sensor is not news |
+| E1 | every alert is sent at every look |
+| E2 | a blink ends the alert |
+| E3 | changed is said at every look |
+| E4 | the first look says nothing changed |
+| E5 | a new booking or overstay is not a change |
+
 ## Review comparison
 
 Write the prediction before reading the reviewer's report.
@@ -62,6 +140,7 @@ Write the prediction before reading the reviewer's report.
 |---|---|---|---|---|
 | 22 Dec 2026 | M1-01 | "I don't know what to look for in syntax, resource use or latency. I judge by running the app." (Matthew) | A way around rule C6 (spelling); the test pattern that skips startup code; the "done" mark set too early; `/docs`, `/redoc`, `/openapi.json` are public; the checkout token stays on disk; Compose has no project name | The ask rules did not act in Accept edits mode; the `/healthz/` redirect (the reviewer mentioned it only as a side note after probing); the real Docker and port behaviour (the reviewer could not run Docker); the two action hashes (the reviewer could not check them) |
 | 24 Dec 2026 | M1-02 | "I had no idea." (Matthew) | Deadlock instead of refusal; guard misses `A, B = ...`; C6 spellings; U3 misses `engine.begin()`; a changed default unnoticed; odd emails and plates; seed does not restore; `PGHOSTADDR`; old API container; open docs. Not re-reviewed: the fixes made after this round, including two lines of migration 001 | Nothing (the `?host=` hole in the local-only guard was found by Claude in step 3) |
+| 30 Dec 2026 | M1-03 | None: skipped at Matthew's wish. He said what he wants in three situations instead | A green sign over a car under a staff `free`; five rules with a gap in their tests; a restarted sensor (R45); "park now" after a cancelled booking; the order of the bookings; a false "car" of a few seconds; speed; an alert without a booking field; two wrong lines in documents. Its round of doubt: the two clocks. **Second round, only the fixes:** a tap that took over another driver's car; five more gaps in the tests; `boot` can be late or lost. Not re-reviewed: the last fix (one condition: a tap does not count) | The three situations (forgot to scan, staff press the wrong bay, a stranger during lunch): the rules did what the SPEC said, but not what Matthew wants |
 
 ## Provisional decisions of slice 1
 

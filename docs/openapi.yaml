@@ -788,7 +788,7 @@ components:
       properties:
         state: { $ref: "#/components/schemas/BayStateEnum" }
         reason: { type: string, maxLength: 280 }
-        expires_in_s: { type: integer, minimum: 60, maximum: 86400, description: optional auto-expiry }
+        expires_in_s: { type: integer, minimum: 60, maximum: 86400, default: 3600, description: the state set by staff ends after this time (FR-OCC-05) }
 
     ReservationStatus:
       type: string
