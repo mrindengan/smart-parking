@@ -351,7 +351,7 @@ Terms as they are used in this project. Added to as they come up; one or two sen
 
 **Nested helper** — A helper started by another helper. We allow only one level.
 
-**Background session / agent view** — Claude Code sessions that run without your terminal; agent view is the screen that lists them. They commit and push by themselves when they finish, so they are off until slice 4.
+**Background session / agent view** — Claude Code sessions that run without your terminal; agent view is the screen that lists them. They commit and push by themselves when they finish, so they are off until we try two builders at once (after the trial with two reviewers in slice 4, ADR-015).
 
 **Single writer** — Only one agent edits the code at a time; other agents may only read and think. The rule that makes multi-agent work reliable (Cognition).
 

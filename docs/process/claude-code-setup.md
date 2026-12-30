@@ -97,7 +97,7 @@ The file itself is [`.claude/settings.json`](../../.claude/settings.json) (copie
 | **Ask** (Matthew says yes or no) | New packages, database migrations, `platformio.ini`, the pin map, CI files, `docker compose down` | In November migrations were locked completely, so migration 001 could not be edited |
 | **Deny** (never) | Accepted ADRs, real `.env` files, Git and GitHub changes, `rm -rf` | `.env.example` is now free, because slice 1 needs it |
 
-New on 11 Dec (ADR-013): `CLAUDE_CODE_FORK_SUBAGENT=0` (no forks: a fork can edit in the background), `CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH=1` (helpers may not start helpers), `disableAgentView: true` (no background sessions, which commit and push by themselves; on again for E3 at slice 4), `autoContinueAtUsageLimit: false`, deny `Agent(general-purpose)`, ask before editing `.claude/hooks/**` and `.claude/settings.json`, allow `bash .claude/hooks/test-guard.sh --all` for the reviewer.
+New on 11 Dec (ADR-013): `CLAUDE_CODE_FORK_SUBAGENT=0` (no forks: a fork can edit in the background), `CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH=1` (helpers may not start helpers), `disableAgentView: true` (no background sessions, which commit and push by themselves; on again for E3, which waits until after slice 4, ADR-015), `autoContinueAtUsageLimit: false`, deny `Agent(general-purpose)`, ask before editing `.claude/hooks/**` and `.claude/settings.json`, allow `bash .claude/hooks/test-guard.sh --all` for the reviewer.
 
 New on 16 Dec (ADR-013 part E): `disableClaudeAiConnectors: true` (the claude.ai connectors such as Gmail stay out of Claude Code), allow `uv run python -m pyright` (the form changed on 18 Dec, W-4), ask before `Edit(./.mcp.json)`, `claude mcp` and `claude plugin`.
 
@@ -144,7 +144,7 @@ Files in [`.claude/agents/`](../../.claude/agents/), copied there from the plann
 
 ### 4.5 Install plan and context budget (rewritten 16 Dec 2026, ADR-013 part E)
 
-**Placing rules:** a tool is installed when its slice starts, not before; "later" needs a trigger that is a real event; one new thing per slice (slice 3 has the trial, slice 4 has E3).
+**Placing rules:** a tool is installed when its slice starts, not before; "later" needs a trigger that is a real event; one new thing per slice (slice 4 has the two reviewers, ADR-015).
 
 | When | Install | Always-loaded Δ (measured 11 Dec, characters ÷ 4) |
 |---|---|---|
@@ -152,7 +152,7 @@ Files in [`.claude/agents/`](../../.claude/agents/), copied there from the plann
 | **Repo step 4** | Settings, 4 hooks, `reviewer`, `Explore` and `rules/backend.md` → `.claude/`; Pocock `grilling` `tdd` `codebase-design` `diagnosing-bugs` (project scope) | +211 (rule file only when in `backend/`) |
 | **Slice 1** | Pyright as a dev package (`uv run python -m pyright` in the check command and CI); `requires-python = ">=3.14,<3.15"` | 0 |
 | Slice 2 | Supabase Postgres skill. ✅ **Installed 22 Dec 2026** (slice 2 planning, Matthew's yes): `supabase-postgres-best-practices` only, from `supabase/agent-skills` (MIT) at commit `c9be0e931b7930f7d02126d04774d904c381e7d7` (2 Oct 2026, the same commit the research saw), copied byte for byte into `.claude/skills/supabase-postgres-best-practices/` (36 Markdown files, 53 KB of rules). E1 review: every file read; no scripts, hooks, MCP config, downloads or Git commands; the repo's `.mcp.json` and plugin files were not copied. Its header says version 1.1.1, its changelog 1.6.0 (their slip). The general `supabase` skill was not installed (too broad, research/03) | Always loaded: ≈ +290 (its description, `/context` 24 Dec). When used: ≈ +0.8k to load (3,231 characters ÷ 4), then ≈ 0.3–0.5k per rule file, read on demand. `/context` before and after loading showed +4.7k, mostly two copies of the first report, so it could not isolate the skill |
-| Slice 3 | Pocock `code-review`; Trail of Bits property testing + Hypothesis; ccusage (a CLI) | ≈ +320 |
+| ~~Slice 3~~ | **Not installed, not needed (ADR-015):** Pocock `code-review`; Trail of Bits property testing + Hypothesis; ccusage | 0 |
 | Slice 4 | EMQX `mqttx-cli` skill | ≈ +90 |
 | Slices 5–7, 10 | Built-in `/security-review`; Sentry `gha-security-review` at slice 10 | 0 |
 | M2 | Official Dart and Flutter plugin (+ Dart MCP server, after the trifecta check), `ui-ux-pro-max` **or** impeccable, Pocock `to-tickets` | ≈ +1,500 |
@@ -244,8 +244,8 @@ Then `/context` in a new Claude Code session; write the number into §4.5.
 | S-6 | ✅ **Git guard, new version (§4.2). Tested on 11 Dec: 56 of 56 in Linux and 56 of 56 on Matthew's Windows laptop in Git Bash.** Still to prove: that Claude Code really starts the hook (W-2, `tooling-setup.md` step 16b). |
 | S-11 | ✅ **Decided and tested 11 Dec (ADR-013 part C):** format-on-save (Python) and a test guard, run in order by `after-edit.sh`; no docs-reminder. |
 | S-7 | ✅ **Decided 11 Dec (ADR-013 part B):** stop and ask at the third repeat of a failure, before changing a test, when interfaces.md and SPEC.md disagree, at any ask/deny rule; `/goal` from slice 6 with a turn limit; no auto-continue. |
-| S-8 | **pstack run in the slice 3 trial: not closed.** Decide after the first two runs, from the measured usage. The same for testing one big framework later. |
-| S-9 | ✅ **Closed environment: agreed 11 Dec.** Dev container from slice 3; normal Windows with Manual mode for slices 1–2. The laptop has 16 GB of memory. **Warning found after the decision:** VS Code gives the container the Windows GitHub login by default. So at setup: (1) in the VS Code **user** settings on Windows set `dev.containers.gitCredentialHelperConfigLocation: "none"`, `dev.containers.copyGitConfig: false`, `dev.containers.dockerCredentialHelper: false`, and `github.gitAuthentication`, `git.terminalAuthentication`, `git.useIntegratedAskPass` to `false` for the container; (2) **prove it**: `git push --dry-run` inside the container must fail. If it does not fail, run Claude Code in a plain container from the terminal, without VS Code in between. |
+| S-8 | ✅ **Closed 30 Dec 2026 (ADR-015):** no trial and no second framework. Reopen only when a real problem comes up that our own process does not solve. |
+| S-9 | ✅ **Closed environment: agreed 11 Dec, moved on 30 Dec (ADR-015).** Dev container before slice 6; until then normal Windows with Manual mode. The laptop has 16 GB of memory. **Warning found after the decision:** VS Code gives the container the Windows GitHub login by default. So at setup: (1) in the VS Code **user** settings on Windows set `dev.containers.gitCredentialHelperConfigLocation: "none"`, `dev.containers.copyGitConfig: false`, `dev.containers.dockerCredentialHelper: false`, and `github.gitAuthentication`, `git.terminalAuthentication`, `git.useIntegratedAskPass` to `false` for the container; (2) **prove it**: `git push --dry-run` inside the container must fail. If it does not fail, run Claude Code in a plain container from the terminal, without VS Code in between. |
 | S-10 | **Review of the November docs:** `private/review-2026-12-11-november-docs.md`. The table at its top shows what is fixed and what is still open. |
 
 ## Sources

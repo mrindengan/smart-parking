@@ -61,8 +61,8 @@ One service, one database, one broker, 20 bays. If a change needs a message queu
 
 ## Working style
 
-- **Everything is provisional** (learning project). Reason each recommendation on its merits: the need, what production teams do and why, then the fit for this project's users and usage. "Already planned" is never a reason. Give a checkpoint and a signal that would change it.
-- **Plain words, one question at a time** (in `grilling` too), about what Matthew wants to see. A "yes" may hide "I don't understand": then show it live.
+- **Everything is provisional** (learning project). Reason each recommendation on its merits: the need, what production teams do and why, then the fit for this project's users and usage. "Already planned" is never a reason. Give a checkpoint and a signal that would change it. Be ready for big and small changes: one place per rule and number, save the raw facts, no switches nobody asked for.
+- **Plain words, one question at a time** (in `grilling` too), about what Matthew wants to see. A "yes" may hide "I don't understand": then show it live. No quiz questions. Reviewing a slice: `docs/process/workflow.md` §2c.
 - **Think first.** State assumptions before coding. If the request has two readings, show both. If something is unclear, stop and ask; do not fill gaps.
 - **Simplicity.** Only what was asked. No speculative abstractions, no unrequested configurability. If it could be half the lines, rewrite it.
 - **Surgical = the smallest change that fixes the cause.** If the cause is outside the task, stop and ask; don't patch around it. Do not "improve" nearby code or comments. Remove only the dead code your own change created.
