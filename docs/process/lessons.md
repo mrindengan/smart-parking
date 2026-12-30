@@ -60,8 +60,12 @@ Three per slice, plus one for every surprise during the build. Label: **spec gap
 | 30 Dec 2026 | M1-03 | lesson 1 of 3 | Asking "what would you want to happen?" before showing the answer found three gaps that all tests had missed. Tests show that a rule is followed, not that it is fair. Next time: three such situations per slice, before the code is finished. |
 | 30 Dec 2026 | M1-03 | lesson 2 of 3 | Every kind of check found something else: playing and reading stories found R43 and R44, planted mistakes found 13 missing stories, the reviewer found a wrong green sign. None could replace another. Next time: keep all of them for a high-risk slice; a low-risk slice needs fewer. |
 | 30 Dec 2026 | M1-03 | lesson 3 of 3 | Explaining the slice in five sentences and predicting findings did not work for Matthew: it felt like a test. Describing a situation did work. Next time: propose this change to `workflow.md` §2c at the slice 3 review (N-7). |
+| 30 Dec 2026 | review of slices 1 to 3 | note | We counted this log and kept what found real problems (ADR-015). The number of surprises did not fall from slice to slice (8, 12, 12): it shows how hard we look, not how well we plan. |
+| 30 Dec 2026 | review of slices 1 to 3 | preference | Matthew: testing in a terminal does not help; a screen or a prototype will. Reviewing is about how the system works and how it behaves in real life. Every decision stays provisional, because until there is a screen Matthew sees the behaviour only through what Claude tells. |
 
 ## Checks added ("twice = a check")
+
+Since ADR-015: a check only when the mistake does harm; a sentence in a rule file is not a check. Seen twice and left alone: Git words in a Bash command (the guard stops them), Windows blocking part of a package (the first proof in every SPEC catches it), only part of a long output read (no program can catch it). **Still to do in slice 4:** the test guard started from the wrong folder gives a false alarm (24 and 30 Dec).
 
 | Date | Mistake seen twice | Check added (ruff setting, test or rule line) |
 |---|---|---|
@@ -134,7 +138,7 @@ Three per slice, plus one for every surprise during the build. Label: **spec gap
 
 ## Review comparison
 
-Write the prediction before reading the reviewer's report.
+The predictions stopped after slice 3 (ADR-015). From slice 4: what the reviewer found, what only the second reviewer found, and what the three situations showed.
 
 | Date | Slice | My three predictions | Reviewer saw, I missed | I saw, reviewer missed |
 |---|---|---|---|---|
@@ -148,8 +152,8 @@ Everything here is provisional: Matthew keeps it until he has lived with it (thi
 
 | Decision | Where it lives | Checkpoint | Signal that it is wrong |
 |---|---|---|---|
-| A reason (`# why: …`) is required next to every suppression | `backend/tests/unit/test_code_rules.py`, SPEC §4 | slice 3 review (N-7) | it fires often and the reasons are filler, or we keep working around it |
-| The nine extra ruff rules are listed although several are on by default | `backend/pyproject.toml`, `[tool.ruff.lint]` | slice 3 review | a rule blocks real work with no benefit |
+| A reason (`# why: …`) is required next to every suppression | `backend/tests/unit/test_code_rules.py`, SPEC §4 | kept 30 Dec (used once so far); after slice 6 | it fires often and the reasons are filler, or we keep working around it |
+| The nine extra ruff rules are listed although several are on by default | `backend/pyproject.toml`, `[tool.ruff.lint]` | kept 30 Dec; after slice 6 | a rule blocks real work with no benefit |
 | `domain/` may not import web, database or MQTT code or read the clock | `pyproject.toml` (banned-api, per-file-ignores) | slice 3 (first real `domain/` code) | the state machine needs something on the list |
 | `httpx2` instead of `httpx` for the test client | `pyproject.toml`, dev group | end of M1 (ADR-013 E4) | `httpx` stops warning, or `httpx2` is abandoned |
 | Every port on `127.0.0.1`; Postgres on 5433; no `depends_on` | `backend/docker-compose.yml` | M2 and M3 (phone and node need access) | a phone or node on the Wi-Fi cannot reach the API |
@@ -172,5 +176,5 @@ Q1 to Q17 with checkpoints and signals are in `docs/specs/m1-02-schema/SPEC.md` 
 | `CREATE EXTENSION btree_gist` without `IF NOT EXISTS` | migration 001 | M5 (Supabase) | the upgrade fails because the extension is already there |
 | The local-only guard refuses every setting after `?`, and `PGHOSTADDR` and `PGSERVICE` | `backend/app/db/local.py` | M5 | a real local setup needs one of them |
 | Alembic's check also compares database defaults | `migrations/env.py` | first migration 002 | false "models disagree" failures |
-| The guard compares table lines in order | `.claude/hooks/test-guard.sh` | slice 3 review | false alarms from reordered or rewrapped rows; two swapped values go unnoticed |
-| The guard compares check lines and skips per test; its message says: put the old test back first, ask Matthew if it still has to change (26 Dec) | `.claude/hooks/test-guard.sh` | slice 3 review | the label is needed in most pull requests; a weakened test reaches `main` |
+| The guard compares table lines in order | `.claude/hooks/test-guard.sh` | kept 30 Dec; after slice 6 | false alarms from reordered or rewrapped rows; two swapped values go unnoticed |
+| The guard compares check lines and skips per test; its message says: put the old test back first, ask Matthew if it still has to change (26 Dec) | `.claude/hooks/test-guard.sh` | kept 30 Dec (no real case yet, no more repairs without one); after slice 6 | the label is needed in most pull requests; a weakened test reaches `main` |

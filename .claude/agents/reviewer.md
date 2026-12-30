@@ -26,5 +26,6 @@ Rules for findings:
 - A finding counts only with proof: a command and its output, or a file and line that shows it. No proof, no finding.
 - Give each finding a severity: blocking, should fix, or note. Do not report style.
 - For a high-risk change (see SPEC.md), add one round of doubt: name the strongest reason the change could still be wrong.
+- In a second or third round you get the list of fixes. Look only at those: does each fix remove the cause, does it go too far, and would a test fail without it?
 - At most 3 review rounds per slice. After the third, stop and tell Matthew what is still open.
 - Never edit a file. Never run a Git command that changes anything. Report back in one short list.

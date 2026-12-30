@@ -1,6 +1,6 @@
 # Working manual — how a slice gets built
 
-**Version:** 0.2 — 11 Dec 2026 (loops, hooks and agents from ADR-013; version 0.1 was 15 Nov 2026) · **18 Dec 2026:** §1 adds the chat with the connected folder and the desktop Code tab (handover DT-1) · **19 Dec 2026:** §2a planning, §2b lessons and checks, §2c how to review
+**Version:** 0.2 — 11 Dec 2026 (loops, hooks and agents from ADR-013; version 0.1 was 15 Nov 2026) · **18 Dec 2026:** §1 adds the chat with the connected folder and the desktop Code tab (handover DT-1) · **19 Dec 2026:** §2a planning, §2b lessons and checks, §2c how to review · **30 Dec 2026:** §2 to §5 follow ADR-015 (what stays after slices 1 to 3)
 **For:** Matthew, and any Claude session helping him. This is the "what do I do now" page. Rules come from ADR-009/010, `claude-code-setup.md`, `git-plan.md`, `milestone-1.md`. Priorities set by Matthew: **accuracy first, token efficiency second, speed last.**
 
 ---
@@ -34,16 +34,17 @@ Rule of thumb: *decide in the Project, build in Claude Code, commit in your term
  │ 5. Plan: grilling → SPEC.md → attack; you approve (§2a)│
  │ 6. Plan mode (Shift+Tab): Claude plans; you approve.   │
  │ 7. Build in small steps; after each: run the Verify.   │
- │ 8. You review first, then the reviewer agent (§2c).    │
- │ 9. Fix findings; Verify; explain it in 5 sentences;    │
- │    write the lessons lines (§2b); draft the commit msg.│
+ │ 8. Claude tells one real event; you answer three       │
+ │    situations; then the reviewer agent (§2c).          │
+ │ 9. Fix findings; second round on the fixes; Verify;    │
+ │    lessons lines (§2b); file list; draft commit msg.   │
  └───────────────────────────┬───────────────────────────┘
                              ▼
  ┌─ Your terminal ───────────────────────────────────────┐
- │10. git status · git diff · git add -p · git commit     │
- │11. git push -u origin <branch> · gh pr create --fill   │
- │12. Read Files changed + Checks; fix as new commits.    │
- │13. gh pr merge --squash · git switch main · git pull   │
+ │10. Look at the file list · git add · git commit        │
+ │11. git push -u origin <branch> · gh pr create          │
+ │12. Wait for green Checks; fix as new commits.          │
+ │13. gh pr merge --squash --delete-branch (cleans up)    │
  └───────────────────────────┬───────────────────────────┘
                              ▼
  ┌─ Project (5 minutes) ─────────────────────────────────┐
@@ -57,7 +58,9 @@ Steps 1–3 and 14–15 are short. Step 7 is where the time goes. Step 8 is the 
 
 **The check command** (the same in CI, ADR-013 E3): `uv run ruff check` → `uv run ruff format --check` → `uv run python -m pyright` → `uv run python -m coverage run -m pytest` → `uv run python -m coverage report` (the `python -m` form because Smart App Control blocks the `.exe` launchers on this laptop, W-4; it works the same on Linux). Since slice 3 the last step is red when a line or branch of `app/domain/` was never run by a test. Pyright is the type checker; VS Code's Pylance uses the same engine, so the editor and the check show the same errors. From slice 2, Postgres must be running first: `docker compose up -d postgres` in `backend/`.
 
-### 2a. Planning a slice (from 19 Dec 2026; on trial in slices 1–3)
+### 2a. Planning a slice (kept by ADR-015; look again after slice 6)
+
+Every recommendation is reasoned in this order: the need → what production teams do and why → the fit for this project's users and usage. The first proof in every SPEC.md is trying each new tool or package, before any code.
 
 1. **Grill.** `grilling` reads `docs/edge-cases.md` first, then shows the slice in plain words (a small picture, each new term explained once), then asks one question per message, each with a recommended answer. Matthew is asked what he wants to see and why; Claude settles purely technical details itself and lists them. "Yes" without understanding is not a decision: show it live, or ask one concrete question.
 2. **Example Mapping pass.** The grilling ends with three lists: the **rules** of the slice, at least one **example** per rule (WHEN … THEN …, with one where something goes wrong), and the open **questions**. An example without a clear THEN is a question for Matthew; Claude does not fill it in.
@@ -65,34 +68,44 @@ Steps 1–3 and 14–15 are short. Step 7 is where the time goes. Step 8 is the 
 4. **Spec attack.** The built-in Plan agent reads SPEC.md with fresh eyes and answers four questions: What is ambiguous? Which edge cases are missing? What goes wrong if an agent builds this literally? Which acceptance criteria are missing?
 5. **Matthew decides each finding:** into SPEC.md, later (an open item), or no. Then he approves SPEC.md. Nothing is built before that.
 
-### 2b. Lessons lines and "twice = a check" (on trial in slices 1–3)
+### 2b. Lessons lines and "twice = a check" (kept by ADR-015; look again after slice 6)
 
 Both lists live in [`lessons.md`](lessons.md).
 
 - **Three lessons lines per slice** (ADR-013 A.2), written before the commit. Every surprise during the build gets a label: **spec gap** (SPEC.md changes, test first), **mistake** (SPEC.md was right, the code was not) or **preference** (a matter of taste; changes neither). A case worth asking about again also goes into `docs/edge-cases.md`.
-- **Twice = a check.** The same mistake seen twice gets the strongest cheap check: first a ruff setting; if that cannot catch it, a test; a line in `.claude/rules/backend.md` only if nothing else fits. Log the date, the mistake and the check added.
+- **Twice = a check.** First ask whether the mistake does harm. If something already stops it safely, only log it; when it happens a third time and costs real time, it goes to Matthew. Otherwise it gets the strongest cheap check: first a ruff setting; if that cannot catch it, a test. A sentence in `CLAUDE.md` or a rule file is not a check. Log the date, the mistake and the check added.
 - **Every bug fix says "cause → where fixed"**, in the commit message and to the reviewer.
 - **One way to do one thing.** A better pattern replaces the old one everywhere in the same slice; two patterns side by side are not allowed.
 
-### 2c. How I review a slice (on trial in slices 1–3)
+### 2c. How a slice is reviewed (ADR-015; look again after slice 6)
 
-In this order. If a step fails, stop there: the steps below it are not worth reading yet.
+**Matthew judges how it works and how it behaves in real life.** Claude does the technical checks. No quiz, no predictions. In this order, once the slice runs:
 
-1. **The examples.** Read the WHEN/THEN list in SPEC.md again. Is it still what I want?
-2. **The tests, before the code.** Does every example have a test? Pick one and ask: would a wrong implementation still pass it? Break the code on purpose, see the test go red, undo it.
-3. **The behaviour.** Run it myself. Try the normal case and one bad input.
-4. **The shape of the diff.** Files that SPEC.md does not name, new packages, suppressions (`noqa`, `type: ignore`), an `except` that catches everything, removed or weakened tests.
-5. **The code, with questions.** Not line by line: ask "why this way?", "what happens if this fails?", "where else is this rule?". What I cannot explain in five sentences is not finished.
+1. **Claude tries it by hand** in the terminal and shows the real output: one normal case, one wrong input, one restart or wrong setting. As soon as there is a screen or a working prototype, Matthew tries every slice there.
+2. **One real event, told as a story** with a small picture: a car arrives, what happens next, which part does which job, why that part exists, and what a driver or staff notice when it fails. Code only when it helps, or when Matthew asks.
+3. **Three situations:** somebody forgets something, somebody presses the wrong thing, somebody nobody expected. Matthew says what should happen; only then Claude shows what the system does. Matthew may add situations. A wish that differs is written down (an open item, `docs/edge-cases.md`); it does not have to be settled during the build. Fairness is judged with the finished system.
+4. **Planted mistakes and made-up stories,** as many as the table below says. One planted mistake for each "and", "or" and "unless" in a rule; only the ones that no test caught are logged.
+5. **The `reviewer` agent.** Claude checks each finding first. Every fix gets a failing test first and a planted mistake. After a review that led to fixes, the reviewer looks again, only at those fixes; at most three rounds.
+6. **The most serious finding,** in a few lines for Matthew: which question led to it, and what was wrong.
+7. **The list of files,** just before the commit. Claude points out every file that SPEC.md does not name, new packages, and switched-off warnings.
 
-**Predict, then compare.** After step 5 and *before* reading the reviewer's report, write down three findings I expect. Then run the `reviewer` agent, compare, and log what it saw that I missed and what I saw that it missed. The gap shows what to practise next. Fewer than three is fine: then write "I don't know what to look for in …", which is worth logging too.
+| Slice | Planted mistakes | Made-up stories |
+|---|---|---|
+| 4 sensor messages | for clocks, late messages and double messages | one new question: does reading one day back give the same sign as reading everything? |
+| 5 login, 6 bookings, 7 check-in and staff | for every rule | the ones we have |
+| 8 to 11 | one or two, to see a test turn red | the ones we have |
 
-**How much of it, and when.** All five steps for slices 1–3. After that, a low-risk slice needs only steps 1, 3 and 4. The first review (slice 1) is guided step by step. After slice 3, one practice round: a bug is planted on a throwaway branch and I look for it.
+When a bay rule changes, Claude also reads about ten made-up stories. A new migration gets a second look in a fresh session, by trying rows that should be refused.
+
+**Until 3 January 2027** the second round is for every slice. Then Matthew decides: for everything, or only for high-risk parts (bay rules, login, database structure, CI, guards).
+
+**Only in slice 4: two reviewers.** Ours checks against SPEC.md. The second (the built-in `/code-review`, or our reviewer with another question if the settings block it) does not get SPEC.md and asks only "what goes wrong here in real life?". Matthew gets one list. At least one real mistake that only the second one found → again in the next high-risk slice; none → it goes.
 
 ## 3. How to call things in Claude Code
 
 | Thing | How | Notes |
 |---|---|---|
-| A skill | From slice 1: `/grilling`, `/tdd`, `/codebase-design`, `/diagnosing-bugs`. Later: `/code-review` (slice 3), the others when their slice starts (ADR-013 E2). Our own `/adr`, `/slice` once written. Or just describe the task; Claude loads a matching skill by its description | Type `/` to see the list. Project skills live in `.claude/skills/`. Every installed skill costs its description in every session, so a skill is installed when its slice starts, not before. |
+| A skill | From slice 1: `/grilling`, `/tdd`, `/codebase-design`, `/diagnosing-bugs`. Built in: `/code-review` (the trial in slice 4, ADR-015). The others when their slice starts (ADR-013 E2). Our own `/adr`, `/slice` once written. Or just describe the task; Claude loads a matching skill by its description | Type `/` to see the list. Project skills live in `.claude/skills/`. Every installed skill costs its description in every session, so a skill is installed when its slice starts, not before. |
 | A subagent | "Use the **reviewer** agent to review this branch against SPEC.md and CLAUDE.md." / "Use **Explore** to find where bay state is recomputed." | Defined in `.claude/agents/` (`reviewer` on Opus, `Explore` on Haiku). Both report back; neither edits. `general-purpose` is denied (ADR-013). |
 | A hook | nothing — hooks fire by themselves (Git guard before Bash; after each edit: format, then the test guard) | If a Git command is blocked, that is correct: run it yourself. If the test guard stops Claude, read which test line changed and decide yourself. |
 | Plugins and MCP tools | None in milestone 1. A new one only after the rules in ADR-013 E1: a real, repeated need that no CLI or script covers; the trifecta check (private data, untrusted content, a way out: cut one); read the plugin's hooks, MCP servers and agents first | Claude must ask before `claude mcp`, `claude plugin` or editing `.mcp.json`. After any install: `/context`. The claude.ai connectors (Gmail and others) are off in Claude Code. |
@@ -118,7 +131,7 @@ Model names change; the principle does not: **the strongest model for anything t
 
 Set the default per slice with `/model` after `/clear`; set subagent models in their definition files (done in `.claude/agents/`). Keep `CLAUDE_CODE_SUBAGENT_EFFORT` at default.
 
-**Model plan for the first slices (ADR-013, logged as hints, not proof):** slice 1 Sonnet, slice 2 `opusplan` (Opus in plan mode, Sonnet when building), slice 3 trial Opus in both runs. After each slice write down: model, `/usage` share, repair work. Different slices are different tasks, so only the slice 3 trial is a fair comparison.
+**Which model now (ADR-015):** the strongest one for everything until 3 January 2027, while the usage limit is doubled; then Matthew decides again. Slices 1 to 3 gave no fair comparison, because the start numbers were missing. So note `/usage` at the start *and* the end of each session, with the model and the repair work.
 
 **Model choice is not review level.** A cheaper model may write a migration; it is still reviewed as high risk (`research/06` part 1). `/advisor opus` is a later experiment, in a slice where nothing else new is tried.
 
@@ -130,7 +143,7 @@ Set the default per slice with `/model` after `/clear`; set subagent models in t
 - **Agents that exist:** `reviewer` (Opus, read-only, same folder, a finding needs proof, max 3 rounds, no memory), `Explore` (Haiku, read-only), built-in Plan. `general-purpose` is denied.
 - **Switched off in `settings.json`:** forks (a fork can edit in the background), helpers starting helpers, agent view and background sessions (they commit and push by themselves), agent teams.
 - **Who starts agents:** you, or Claude for the read-only helpers. No agent starts a builder.
-- **Experiments, each with a limit written first** (`research/07`): E1 one reviewer (slices 1–2), E2 two reviewers, counting real findings against noise (slice 3), E3 two builders in separate worktrees for the simulator and the MQTT receiver (slice 4; agent view on again for it), E4 a small agent team (after milestone 1). Keep a practice only if it found more or saved time **without** more repair work.
+- **Experiments, each with a limit written first** (`research/07`): E1 one reviewer (slices 1–2, kept), E2 two different reviewers (slice 4, §2c), E3 two builders in separate worktrees (not before E2 is finished; agent view on again for it), E4 a small agent team (after milestone 1). One new thing per slice. Keep a practice only if it found more or saved time **without** more repair work.
 - **Rule:** one branch, one builder. If a slice feels big enough to want two builders, it is two slices (outside E3).
 
 ## 5a. Loops (ADR-013)
@@ -149,7 +162,7 @@ Set the default per slice with `/model` after `/clear`; set subagent models in t
 3. Point Claude at the file, not the topic: "read `docs/interfaces.md` §A.3" beats "remember the MQTT payloads".
 4. Paste error output, not descriptions of it.
 5. Keep CLAUDE.md under 80 lines; check `/context` after installs.
-6. Run Verify yourself when it is one command — reading the output is learning, and cheaper than asking.
+6. A new session for each part of a slice (plan, build, review of a migration); a long build may be split in two.
 7. In the Project: one topic per message; end sessions with the update ritual rather than letting them drift.
 8. Security: `/security-review` on each branch with login, reservations or check-in (slices 5–7). The full Cloudflare audit only once, before real deployment (11 Dec).
 

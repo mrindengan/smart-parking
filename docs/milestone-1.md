@@ -52,14 +52,13 @@ Estimated size: slices 1–2 small, 3–4 medium, 5–8 medium, 9–10 small-med
 git switch main && git pull                       # start from current main
 git switch -c feat/m1-04-mqtt-ingest              # one branch per slice: type/m1-NN-name
 ...work with Claude Code; run the slice's Verify...
-git status                                        # see what changed — read it
-git add -p                                        # stage hunk by hunk; say no to anything surprising
-git commit                                        # paste Claude's drafted message: feat(backend): …
+...Claude lists the files that go in; say no to anything surprising...
+git add <files>
+git commit -F private/<message file>              # Claude's drafted message: feat(backend): …
 git push -u origin feat/m1-04-mqtt-ingest
-gh pr create --fill                               # or on GitHub; CI runs; read the diff yourself
+gh pr create --base main --title … --body-file …  # CI runs
 ...fix review notes as new commits on the same branch...
-gh pr merge --squash                              # one clean commit on main per slice
-git switch main && git pull && git branch -d feat/m1-04-mqtt-ingest
+gh pr merge --squash --delete-branch              # one clean commit on main per slice; also switches back and cleans up
 ```
 
 What to look at after each command (how you "see the result"): `git log --oneline --graph -10`, the PR page's **Files changed** and **Checks** tabs, and `git diff main` before pushing. The full branch/PR/commit rules are in `docs/process/git-plan.md`; this loop is the subset milestone 1 needs.
