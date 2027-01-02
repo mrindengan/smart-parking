@@ -12,7 +12,7 @@ def _id(number: int) -> uuid.UUID:
 
 TENANT_ID, LOT_ID = _id(1), _id(2)
 BAY_IDS = [_id(11), _id(12), _id(13), _id(14)]
-DEVICE_ID = "nd-0001"
+SENSOR_ID, SIGN_ID = "nd-0001", "nd-0002"
 
 # A second seed puts these values back, so "switched off" and "deleted" are written out too.
 TENANTS = [{"id": TENANT_ID, "name": "Bench building", "settings": {}}]
@@ -37,22 +37,24 @@ BAYS = [
 ]
 DEVICES = [
     {
-        "id": DEVICE_ID,
+        "id": device_id,
         "tenant_id": TENANT_ID,
         "lot_id": LOT_ID,
-        "role": "sensor",
+        "role": role,
         "status": "provisioned",
     }
+    for device_id, role in [(SENSOR_ID, "sensor"), (SIGN_ID, "indicator")]
 ]
-# Sensor channel 0 watches B1, channel 1 watches B2, and so on.
+# Channel 0 of the sensor watches B1 and channel 0 of the sign shows B1, and so on.
 DEVICE_BAYS = [
     {
-        "device_id": DEVICE_ID,
+        "device_id": device_id,
         "channel": channel,
-        "function": "sense",
+        "function": function,
         "bay_id": bay_id,
         "tenant_id": TENANT_ID,
     }
+    for device_id, function in [(SENSOR_ID, "sense"), (SIGN_ID, "indicate")]
     for channel, bay_id in enumerate(BAY_IDS)
 ]
 USERS = [

@@ -25,6 +25,9 @@ class Settings(BaseSettings):
 
     # repr=False: printing the object must not show the password.
     database_url: str = Field(repr=False)
+    # The MQTT broker.
+    mqtt_host: str = "127.0.0.1"
+    mqtt_port: int = Field(default=1883, ge=1, le=65535)
 
     @field_validator("database_url")
     @classmethod
@@ -42,6 +45,10 @@ class Settings(BaseSettings):
 def load_settings() -> Settings:
     try:
         return Settings()  # pyright: ignore[reportCallIssue]  # why: the value comes from the environment
-    except ValidationError:
+    except ValidationError as error:
         # Pydantic's own message shows the values, so it is dropped, not passed on.
-        raise SystemExit(UNUSABLE) from None
+        wrong = {str(problem["loc"][0]).upper() for problem in error.errors()}
+        if "DATABASE_URL" in wrong:
+            raise SystemExit(UNUSABLE) from None
+        names = ", ".join(sorted(wrong))
+        raise SystemExit(f"Not usable: {names}. Set it in backend/.env.") from None

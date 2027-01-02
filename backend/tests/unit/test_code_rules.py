@@ -273,7 +273,7 @@ def test_c6_every_python_file_in_backend_has_a_reason_for_each_suppression() -> 
 THE_ONE_THAT_COMMITS = "app/db/session.py"
 
 
-def commit_calls(source: str) -> list[int]:
+def commit_calls(source: str, names: tuple[str, ...] = ("commit",)) -> list[int]:
     """Line numbers of `.commit(` calls; the words inside a string or comment do not count."""
     words = [
         token
@@ -283,7 +283,7 @@ def commit_calls(source: str) -> list[int]:
     return [
         name.start[0]
         for dot, name, bracket in zip(words, words[1:], words[2:], strict=False)
-        if (dot.string, name.string, bracket.string) == (".", "commit", "(")
+        if dot.string == "." and name.string in names and bracket.string == "("
     ]
 
 
@@ -293,13 +293,21 @@ def test_u3_a_commit_call_is_found_with_its_line() -> None:
     assert commit_calls(source) == [1, 4]
 
 
+def test_u3_begin_is_found_too_because_it_commits_at_the_end() -> None:
+    source = "with engine.begin() as db:\n    db.beginning()\nx.begin_transaction()\n"
+
+    assert commit_calls(source, ("commit", "begin")) == [1]
+
+
 def test_u3_no_python_file_but_session_py_commits() -> None:
     problems: list[str] = []
     for path in sorted(BACKEND.rglob("*.py")):
         name = path.relative_to(BACKEND).as_posix()
         if name.startswith(".venv/") or name == THE_ONE_THAT_COMMITS:
             continue
-        for line in commit_calls(path.read_text(encoding="utf-8")):
+        # The tests prepare rows with .begin(); the program and the tools may not.
+        names = ("commit",) if name.startswith("tests/") else ("commit", "begin")
+        for line in commit_calls(path.read_text(encoding="utf-8"), names):
             problems.append(f"{name}:{line}")
 
     assert problems == [], "write through unit_of_work, not .commit(): " + ", ".join(

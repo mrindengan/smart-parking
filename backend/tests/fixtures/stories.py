@@ -118,8 +118,8 @@ def _after(
             pass
         case ["car" | "empty" as seen]:
             facts = _with_reading(facts, Reading(now, now, seen == "car", True))
-        case ["car", "?"]:
-            facts = _with_reading(facts, Reading(now, now, True, False))
+        case ["car" | "empty" as seen, "?"]:
+            facts = _with_reading(facts, Reading(now, now, seen == "car", False))
         case ["late", "car" | "empty" as seen, clock]:
             measured = _time(clock)
             if measured > now:

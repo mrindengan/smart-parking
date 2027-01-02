@@ -3,6 +3,7 @@
 These tests use their own database, so they can build and remove the whole schema.
 """
 
+import uuid
 from collections.abc import Callable, Iterator
 
 import pytest
@@ -44,6 +45,7 @@ COLUMNS_BY_TABLE = {
     "reservation": {
         *("id", "tenant_id", "bay_id", "vehicle_id", "user_id", "starts_at"),
         *("ends_at", "blocked_until", "status", "created_at", "updated_at"),
+        "over_at",
     },
     "check_in": {
         *("id", "tenant_id", "reservation_id", "bay_id", "kind", "method"),
@@ -53,7 +55,18 @@ COLUMNS_BY_TABLE = {
         *("id", "tenant_id", "bay_id", "occupied", "source", "device_id"),
         *("device_seq", "actor_user_id", "device_ts", "received_at", "payload"),
         "created_at",
+        # From here to the end of the table: SPEC m1-04 section 4.4.
+        *("occurred_at", "time_known", "boot_id", "uptime_s", "origin"),
     },
+    "device_message": {
+        *("id", "tenant_id", "device_id", "kind", "boot_id", "counts", "device_seq"),
+        *("device_ts", "uptime_s", "received_at", "payload", "created_at"),
+    },
+    "alert": {
+        *("id", "tenant_id", "bay_id", "kind", "reservation_id", "began_at"),
+        *("ended_at", "created_at", "updated_at"),
+    },
+    "server_run": {"id", "started_at", "alive_at"},
     "bay_state": {
         *("bay_id", "tenant_id", "state", "occupied", "overstay", "reservation_id"),
         *("since", "source", "confidence", "sv", "created_at", "updated_at"),
@@ -146,12 +159,60 @@ def test_m2_downgrade_removes_everything_and_upgrade_builds_it_again(
     migrate(command.upgrade, "head")
     assert btree_gist_installed(empty_database)
 
-    migrate(command.downgrade, "-1")
+    migrate(command.downgrade, "base")
     assert tables(empty_database) == {"alembic_version"}
     assert not btree_gist_installed(empty_database)
 
     migrate(command.upgrade, "head")
     assert tables(empty_database) == ALL_TABLES
+
+
+# One bay with three old diary lines: with the sensor's time, without it, and by staff.
+DIARY_BEFORE_002 = """
+INSERT INTO tenant (id, name) VALUES (:a, 'A');
+INSERT INTO lot (id, tenant_id, name, timezone) VALUES (:a, :a, 'A', 'UTC');
+INSERT INTO bay (id, tenant_id, lot_id, label, kind) VALUES (:a, :a, :a, 'B1', 'car');
+INSERT INTO occupancy_event (id, tenant_id, bay_id, occupied, source, device_ts, received_at)
+VALUES (:a, :a, :a, true, 'sensor', '2026-12-30 10:00+00', '2026-12-30 10:20+00'),
+       (:b, :a, :a, false, 'sensor', NULL, '2026-12-30 11:00+00'),
+       (:c, :a, :a, true, 'manual', NULL, '2026-12-30 12:00+00')
+"""
+DIARY = "SELECT id, occupied, source, device_ts, received_at FROM occupancy_event ORDER BY id"
+
+
+def test_m6_one_step_down_and_up_again_keeps_the_diary(
+    empty_database: Engine,
+    migrate: Callable[[Callable[[Config, str], None], str], None],
+) -> None:
+    ids = {name: uuid.UUID(int=number) for number, name in enumerate("abc", start=1)}
+    migrate(command.upgrade, "0001")
+    with empty_database.begin() as db:
+        for statement in DIARY_BEFORE_002.split(";"):
+            db.execute(text(statement), ids)
+        diary = db.execute(text(DIARY)).all()
+    schema = snapshot(empty_database)
+
+    migrate(command.upgrade, "0002")
+    with empty_database.connect() as db:
+        query = text(
+            "SELECT to_char(occurred_at AT TIME ZONE 'UTC', 'HH24:MI'), time_known, origin "
+            "FROM occupancy_event ORDER BY id"
+        )
+        # The sensor's own time when there is one, otherwise the time of arrival.
+        assert [tuple(row) for row in db.execute(query)] == [
+            ("10:00", True, None),
+            ("11:00", True, None),
+            ("12:00", True, None),
+        ]
+
+    migrate(command.downgrade, "0001")
+    assert snapshot(empty_database) == schema
+    with empty_database.connect() as db:
+        assert db.execute(text(DIARY)).all() == diary
+
+    migrate(command.upgrade, "0002")
+    with empty_database.connect() as db:
+        assert db.execute(text(DIARY)).all() == diary
 
 
 def test_m3_upgrading_an_up_to_date_database_changes_nothing(

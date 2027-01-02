@@ -83,3 +83,30 @@ def test_c3_other_lines_are_ignored_and_the_password_is_filled_in(
 
 def test_c5_the_env_file_is_found_from_the_code_not_from_the_current_folder() -> None:
     assert Settings.model_config.get("env_file") == BACKEND / ".env"
+
+
+ADDRESS = "DATABASE_URL=postgresql+psycopg://postgres:x@127.0.0.1:5433/x\n"
+
+
+def test_the_broker_is_on_this_laptop_unless_somebody_says_otherwise(
+    dotenv: Callable[[str], None], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.delenv("MQTT_HOST", raising=False)
+    monkeypatch.delenv("MQTT_PORT", raising=False)
+    dotenv(ADDRESS)
+    assert (load_settings().mqtt_host, load_settings().mqtt_port) == ("127.0.0.1", 1883)
+
+    monkeypatch.setenv("MQTT_HOST", "mosquitto")
+    assert load_settings().mqtt_host == "mosquitto"
+
+
+def test_a_bad_broker_port_is_named_and_not_blamed_on_the_database(
+    dotenv: Callable[[str], None],
+) -> None:
+    dotenv(f"{ADDRESS}MQTT_PORT=abc\n")
+
+    with pytest.raises(SystemExit) as stopped:
+        load_settings()
+
+    assert "MQTT_PORT" in str(stopped.value)
+    assert "DATABASE_URL" not in str(stopped.value)

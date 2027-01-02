@@ -445,8 +445,9 @@ def _car_seen_since(at: datetime, readings: tuple[Reading, ...]) -> bool:
 class _Car:
     """The car that is there now. After a blink of the sensor it is still the same car.
 
-    After a gap of unknown length ("car ?") it may be a new car or still the old one. Then `since`
-    is the new time and `earliest` the old one.
+    After a gap of unknown length ("car ?", "empty ?") in which the bay was not seen empty for long
+    enough, it may be a new car or still the old one. Then `since` is the new time and `earliest`
+    the old one.
     """
 
     since: datetime  # its driver's 10 minutes run from here
@@ -460,16 +461,20 @@ def _car(facts: Facts, rules: Rules) -> _Car:
     since = next(reading.at for reading in facts.readings if reading.occupied)
     car = _Car(since, since, emptied_at=None, left_at=None)
     empty: Reading | None = None
+    seen_empty_until = since
     for reading in facts.readings:
         if not reading.occupied:
             empty = empty or reading
+            seen_empty_until = reading.at
         elif empty:
-            length = reading.at - empty.at
-            length_known = empty.time_known and reading.time_known
-            emptied = length_known and length.total_seconds() >= rules.emptied_after_s
+            # Only what was seen counts: a car whose time is not known may have come earlier (R46).
+            if reading.time_known:
+                seen_empty_until = reading.at
+            seen_empty = (seen_empty_until - empty.at).total_seconds()
+            emptied = seen_empty >= rules.emptied_after_s
             if emptied or any(empty.at <= at <= reading.at for at in staff_looked):
                 car = _Car(reading.at, reading.at, empty.at, empty.at)
-            elif not length_known:
+            elif not (empty.time_known and reading.time_known):
                 car = replace(car, since=reading.at, left_at=empty.at)
             empty = None
     return car

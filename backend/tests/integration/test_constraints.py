@@ -122,6 +122,21 @@ def booking(
     )
 
 
+def over_booking(status: str) -> Executable:
+    """A booking with a time at which it was over."""
+    return insert(m.Reservation).values(
+        tenant_id=TENANT_A,
+        bay_id=BAY_A,
+        vehicle_id=CAR_1,
+        user_id=DRIVER,
+        starts_at=TEN,
+        ends_at=ELEVEN,
+        blocked_until=ELEVEN_15,
+        status=status,
+        over_at=at(10, 30),
+    )
+
+
 def check_in(
     *,
     bay_id: uuid.UUID = BAY_A,
@@ -151,6 +166,60 @@ def event(
         occupied=True,
         source=source,
         device_id=device_id,
+    )
+
+
+def change(
+    *,
+    boot_id: str | None = "boot-1",
+    seq: int | None = 1,
+    device_id: str | None = DEVICE_A,
+    ts: datetime | None = TEN,
+    origin: str = "change",
+) -> Executable:
+    """A line in the diary that came from a message of a sensor."""
+    return insert(m.OccupancyEvent).values(
+        tenant_id=TENANT_A,
+        bay_id=BAY_A,
+        occupied=True,
+        source="sensor",
+        device_id=device_id,
+        boot_id=boot_id,
+        device_seq=seq,
+        device_ts=ts,
+        origin=origin,
+    )
+
+
+def device_message(
+    *, tenant: uuid.UUID = TENANT_A, kind: str = "heartbeat"
+) -> Executable:
+    return insert(m.DeviceMessage).values(
+        tenant_id=tenant,
+        device_id=DEVICE_A,
+        kind=kind,
+        boot_id="boot-1",
+        counts=True,
+        device_ts=TEN,
+        received_at=TEN,
+    )
+
+
+def alert(
+    *,
+    bay_id: uuid.UUID = BAY_A,
+    tenant: uuid.UUID = TENANT_A,
+    kind: str = "unverified",
+    began: datetime = TEN,
+    ended: datetime | None = None,
+) -> Executable:
+    return insert(m.Alert).values(
+        tenant_id=tenant,
+        bay_id=bay_id,
+        kind=kind,
+        reservation_id=BOOKING,
+        began_at=began,
+        ended_at=ended,
     )
 
 
@@ -325,6 +394,23 @@ CROSS_BUILDING_CASES = [
         "fk_bay_state_reservation_id_tenant_id_reservation",
         booking(key=BOOKING),
     ),
+    case(
+        "K8 device_message to device",
+        device_message(tenant=TENANT_B),
+        "fk_device_message_device_id_tenant_id_device",
+    ),
+    case(
+        "K8 alert to bay",
+        alert(tenant=TENANT_B),
+        "fk_alert_bay_id_tenant_id_bay",
+        booking(key=BOOKING, bay_id=BAY_B, tenant=TENANT_B),
+    ),
+    case(
+        "K8 alert to reservation",
+        alert(bay_id=BAY_B, tenant=TENANT_B),
+        "fk_alert_reservation_id_tenant_id_reservation",
+        booking(key=BOOKING),
+    ),
 ]
 
 CHANNEL = "ck_device_bay_channel_range"
@@ -411,6 +497,68 @@ ROW_CASES = [
     ),
 ]
 
+COMPLETE = "ck_occupancy_event_change_complete"
+COUNTED_ONCE = "uq_occupancy_event_change"
+OPEN_ONCE = "uq_alert_open"
+OVER = "ck_reservation_over_at"
+
+# Migration 002 (SPEC m1-04, section 4.4).
+ROW_CASES += [
+    case("K18 the same change message twice", change(), COUNTED_ONCE, change()),
+    case("K18 the same number of another start", change(boot_id="2"), None, change()),
+    case("K18 the next number", change(seq=2), None, change()),
+    case("K18 a repair with that number", change(origin="repair"), None, change()),
+    case("K19 a change without a start number", change(boot_id=None), COMPLETE),
+    case("K19 a change without a number", change(seq=None), COMPLETE),
+    case("K19 a change without a sensor", change(device_id=None), COMPLETE),
+    case("K19 a change without the sensor's time", change(ts=None), COMPLETE),
+    case("K19 a repair without a number", change(seq=None, origin="repair"), None),
+    case(
+        "K20 two open alerts of one kind",
+        alert(began=ELEVEN),
+        OPEN_ONCE,
+        *(booking(key=BOOKING), alert()),
+    ),
+    case(
+        "K20 again after the first one ended",
+        alert(began=ELEVEN),
+        None,
+        *(booking(key=BOOKING), alert(ended=at(10, 30))),
+    ),
+    case(
+        "K20 another kind",
+        alert(kind="overstay"),
+        None,
+        *(booking(key=BOOKING), alert()),
+    ),
+    case(
+        "K20 ends before it began",
+        alert(ended=NINE),
+        "ck_alert_times",
+        booking(key=BOOKING),
+    ),
+    case("K20 ends when it began", alert(ended=TEN), None, booking(key=BOOKING)),
+    case(
+        "K21 a second sensing channel for a bay",
+        mapping(channel=1),
+        "uq_device_bay_sensing",
+        mapping(),
+    ),
+    case(
+        "K21 a sign for a bay that has a sensor",
+        mapping(channel=1, function="indicate"),
+        None,
+        mapping(),
+    ),
+    *[
+        case(f"K22 a {status} booking that is over", over_booking(status), rule)
+        for status, rule in [
+            *(("pending", OVER), ("active", OVER)),
+            *(("completed", None), ("cancelled", None), ("missed", None)),
+        ]
+    ],
+]
+
 # The words of docs/openapi.yaml.
 SOURCES = "sensor camera manual reservation"
 BAY_STATES = (
@@ -469,6 +617,25 @@ WORD_CASES = [
     *words("occupancy_event.source", lambda w: event(source=w), SOURCES, "guess"),
     *words("bay_state.state", lambda w: bay_state(state=w), BAY_STATES, "busy"),
     *words("bay_state.source", lambda w: bay_state(source=w), SOURCES, "guess"),
+    *words(
+        "occupancy_event.origin",
+        lambda w: change(origin=w),
+        "change heartbeat repair",
+        "guess",
+    ),
+    *words(
+        "device_message.kind",
+        lambda w: device_message(kind=w),
+        "heartbeat status",
+        "occupancy",
+    ),
+    *words(
+        "alert.kind",
+        lambda w: alert(kind=w),
+        "unverified wrong_bay overstay check_sensor booked_bay_closed",
+        "silent",
+        booking(key=BOOKING),
+    ),
 ]
 
 

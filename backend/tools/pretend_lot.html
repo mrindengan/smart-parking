@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pretend parking lot</title>
+<style>
+  body { font: 16px/1.5 system-ui, sans-serif; margin: 2rem auto; max-width: 54rem; padding: 0 1rem; color: #1c2024; background: #f6f7f8; }
+  h1 { font-size: 1.4rem; margin: 0 0 1rem; }
+  #notice { background: #fff3cd; border-left: 4px solid #b58100; padding: .6rem .9rem; margin-bottom: 1rem; }
+  #notice:empty { display: none; }
+  #bays { display: grid; grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr)); gap: 1rem; }
+  .bay { background: #fff; border: 1px solid #d5d9dd; border-radius: 8px; padding: 1rem; text-align: center; }
+  .sign { border-radius: 6px; color: #fff; padding: .5rem; font-weight: 600; }
+  .sign small { display: block; font-weight: 400; }
+  .green { background: #1a7f37; } .red { background: #c62828; } .blue { background: #1f5fbf; }
+  .amber { background: #ffb300; color: #1c2024; }
+  .place { height: 5rem; display: grid; place-items: center; font-size: 3rem; border: 2px dashed #c3c8cd; border-top: 0; margin-bottom: .8rem; }
+  button { font: inherit; width: 100%; padding: .45rem; margin-top: .4rem; cursor: pointer; }
+  button:disabled { cursor: default; }
+  h2 { font-size: 1.05rem; margin: 1.8rem 0 .4rem; }
+  ol { list-style: none; padding: 0; margin: 0; }
+  time { font-variant-numeric: tabular-nums; color: #5b636b; margin-right: .7rem; }
+</style>
+</head>
+<body>
+<h1>Pretend parking lot</h1>
+<div id="notice" role="status"></div>
+<div id="bays"></div>
+<h2>What happened (newest first)</h2>
+<ol id="happened"></ol>
+<script>
+  const bays = document.getElementById("bays");
+  const shown = {};
+
+  function build(label) {
+    const box = document.createElement("div");
+    box.className = "bay";
+    box.innerHTML = `<div class="sign"><span></span><small></small></div><div class="place"></div>
+      <button data-what="car">car comes</button><button data-what="empty">car leaves</button>`;
+    for (const button of box.querySelectorAll("button"))
+      button.onclick = () => fetch(`/bays/${label}/${button.dataset.what}`, {method: "POST"}).then(refresh);
+    bays.append(box);
+    return box;
+  }
+
+  function notice(now) {
+    if (!now.broker) return "The broker does not answer. Start it in backend/: docker compose up -d mosquitto";
+    if (!now.server_heard) return "The signs have not heard the server yet, so they stay blue. A running server speaks at least every 15 seconds.";
+    return "";
+  }
+
+  async function refresh() {
+    let now;
+    try { now = await (await fetch("/now")).json(); }
+    catch { document.getElementById("notice").textContent = "This page has lost its own program. Start it again: uv run python -m tools.pretend_lot"; return; }
+    document.getElementById("notice").textContent = notice(now);
+    for (const bay of now.bays) {
+      const box = shown[bay.label] ??= build(bay.label);
+      box.querySelector(".sign").className = `sign ${bay.colour}`;
+      box.querySelector(".sign span").textContent = bay.label;
+      box.querySelector(".sign small").textContent = `${bay.colour}: ${bay.words}`;
+      box.querySelector(".place").textContent = bay.car ? "🚗" : "";
+      box.querySelector("[data-what=car]").disabled = bay.car;
+      box.querySelector("[data-what=empty]").disabled = !bay.car;
+    }
+    document.getElementById("happened").replaceChildren(...now.happened.map(line => {
+      const row = document.createElement("li"), time = document.createElement("time");
+      time.textContent = line.time;
+      row.append(time, line.text);
+      return row;
+    }));
+  }
+
+  refresh();
+  setInterval(refresh, 300);
+</script>
+</body>
+</html>

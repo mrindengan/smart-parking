@@ -31,6 +31,7 @@ WORDS = {
     "car": 10,
     "car ?": 1,
     "empty": 10,
+    "empty ?": 1,
     "book": 8,
     "cancel": 1,
     "checkout": 2,

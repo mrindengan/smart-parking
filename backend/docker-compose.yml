@@ -10,6 +10,7 @@ services:
     environment:
       # Inside Compose the database is reached by its service name, on its own port.
       DATABASE_URL: "postgresql+psycopg://postgres:${POSTGRES_PASSWORD}@postgres:5432/smart_parking"
+      MQTT_HOST: mosquitto
     ports:
       - "127.0.0.1:8000:8000"
     # No depends_on: the API must keep running when Postgres is stopped (the health check says so).

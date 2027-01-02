@@ -1433,6 +1433,100 @@ def test_a_sensor_that_was_never_heard_is_unknown() -> None:
     assert decide(Facts(readings=(reading,)), now).state == "unknown"
 
 
+# R46 (SPEC m1-04, M24 and M25): a bay that was seen empty for 30 seconds is emptied, also when a
+# power cut hides what came before or after.
+DEWI_THEN_BUDI = ["07:00 empty", "08:00 book Budi 10:00 11:00", "08:10 car"]
+POWER_CUT_THEN_A_CAR = ["10:05 silent", "10:07 back", "10:07 car ?"]
+ANI_LEFT_IN_THE_DARK = [
+    *("07:00 empty", "08:00 book Ani 09:00 10:00", "08:01 book Budi 10:30 11:30"),
+    *("09:02 car", "09:04 scan Ani", "09:50 silent"),
+]
+BUDI_PARKS_AT_1030 = ["10:30 car", "10:31 scan Budi"]
+
+SEEN_EMPTY = [
+    # The bay was seen empty from 08:40 to 10:05, so the car of 10:07 is a new one.
+    (
+        "M24",
+        [*DEWI_THEN_BUDI, "08:40 empty", "10:05 empty", *POWER_CUT_THEN_A_CAR],
+        "10:07",
+        "reserved_empty Budi",
+    ),
+    (
+        "M24",
+        [
+            *DEWI_THEN_BUDI,
+            *("08:40 empty", "10:05 empty", *POWER_CUT_THEN_A_CAR, "10:08 scan Budi"),
+        ],
+        "10:08",
+        "occupied_verified Budi",
+    ),
+    # Seen empty for only 10 seconds: it may still be Dewi's car.
+    (
+        "M24",
+        [*DEWI_THEN_BUDI, "10:04:50 empty", "10:05 empty", *POWER_CUT_THEN_A_CAR],
+        "10:07",
+        "occupied_unverified; alert unverified Budi",
+    ),
+    # The limit is exactly 30 seconds.
+    (
+        "M24",
+        [*DEWI_THEN_BUDI, "10:04:31 empty", "10:05 empty", *POWER_CUT_THEN_A_CAR],
+        "10:07",
+        "occupied_unverified; alert unverified Budi",
+    ),
+    (
+        "M24",
+        [*DEWI_THEN_BUDI, "10:04:30 empty", "10:05 empty", *POWER_CUT_THEN_A_CAR],
+        "10:07",
+        "reserved_empty Budi",
+    ),
+    # Ani left during the power cut. Budi's car came after the bay was seen empty for 23 minutes.
+    (
+        "M25",
+        [*ANI_LEFT_IN_THE_DARK, "10:07 back", "10:07 empty ?", *BUDI_PARKS_AT_1030],
+        "10:31",
+        "occupied_verified Budi",
+    ),
+    # Seen empty for 10 seconds, or for 29: it may be Ani's car, also after Budi's scan.
+    (
+        "M25",
+        [
+            *ANI_LEFT_IN_THE_DARK,
+            *("10:29:50 back", "10:29:50 empty ?", *BUDI_PARKS_AT_1030),
+        ],
+        "10:31",
+        "occupied_unverified; alert unverified Budi",
+    ),
+    (
+        "M25",
+        [
+            *ANI_LEFT_IN_THE_DARK,
+            *("10:29:31 back", "10:29:31 empty ?", *BUDI_PARKS_AT_1030),
+        ],
+        "10:31",
+        "occupied_unverified; alert unverified Budi",
+    ),
+    (
+        "M25",
+        [
+            *ANI_LEFT_IN_THE_DARK,
+            *("10:29:30 back", "10:29:30 empty ?", *BUDI_PARKS_AT_1030),
+        ],
+        "10:31",
+        "occupied_verified Budi",
+    ),
+]
+
+
+@pytest.mark.parametrize(("row", "story", "at", "expected"), SEEN_EMPTY)
+def test_r46_a_bay_that_was_seen_empty_is_emptied(
+    row: str, story: list[str], at: str, expected: str
+) -> None:
+    moment = tell([*story, f"{at} look"])[-1]
+
+    assert show(decide(moment.facts, moment.now)) == expected
+
+
 def told_after_each_line(story: list[str]) -> list[tuple[str, str]]:
     """Play a story, look after every line, and list who must hear what: (time, effect)."""
     told: list[tuple[str, str]] = []

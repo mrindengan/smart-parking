@@ -97,7 +97,7 @@ Both lists live in [`lessons.md`](lessons.md).
 
 When a bay rule changes, Claude also reads about ten made-up stories. A new migration gets a second look in a fresh session, by trying rows that should be refused.
 
-**Until 3 January 2027** the second round is for every slice. Then Matthew decides: for everything, or only for high-risk parts (bay rules, login, database structure, CI, guards).
+**The second round is only for fixes to high-risk parts:** bay rules, login, database structure, CI, guards (Matthew, 2 January 2027). It found a real mistake both times it ran, both times in such a part, and the last one cost about 207,000 tokens. Downside: a bad fix in a low-risk part gets through. Look again after slice 6. Signal that it was wrong: a mistake on `main` that came from a fix nobody looked at again.
 
 **Only in slice 4: two reviewers.** Ours checks against SPEC.md. The second (the built-in `/code-review`, or our reviewer with another question if the settings block it) does not get SPEC.md and asks only "what goes wrong here in real life?". Matthew gets one list. At least one real mistake that only the second one found → again in the next high-risk slice; none → it goes.
 
@@ -131,7 +131,7 @@ Model names change; the principle does not: **the strongest model for anything t
 
 Set the default per slice with `/model` after `/clear`; set subagent models in their definition files (done in `.claude/agents/`). Keep `CLAUDE_CODE_SUBAGENT_EFFORT` at default.
 
-**Which model now (ADR-015):** the strongest one for everything until 3 January 2027, while the usage limit is doubled; then Matthew decides again. Slices 1 to 3 gave no fair comparison, because the start numbers were missing. So note `/usage` at the start *and* the end of each session, with the model and the repair work.
+**Which model now (Matthew, 2 January 2027):** by risk. The strongest one for planning, high-risk builds and reviews; Sonnet, where this repo starts, for small low-risk sessions. Slices 1 to 3 gave no fair comparison, because the start numbers were missing. So note `/usage` at the start *and* the end of each session, with the model and the repair work.
 
 **Model choice is not review level.** A cheaper model may write a migration; it is still reviewed as high risk (`research/06` part 1). `/advisor opus` is a later experiment, in a slice where nothing else new is tried.
 

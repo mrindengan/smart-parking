@@ -1,4 +1,4 @@
-"""The 13 tables of schema v1 (docs/architecture.md section 6, ADR-008).
+"""The 16 tables (docs/architecture.md section 6, ADR-008; SPEC m1-04 section 4.4).
 
 Pattern file for every table: typed columns, fixed words checked with the exact words of
 docs/openapi.yaml, and (id, tenant_id) keys so a row can never point into another building.
@@ -171,6 +171,13 @@ class DeviceBay(Changing, Base):
         Index(None, "bay_id", "tenant_id"),
         CheckConstraint("channel BETWEEN 0 AND 7", name="channel_range"),
         _one_of("function", "sense indicate"),
+        # Two sensors on one bay could contradict each other.
+        Index(
+            "uq_device_bay_sensing",
+            "bay_id",
+            unique=True,
+            postgresql_where=text("function = 'sense'"),
+        ),
     )
 
     # The primary key: one channel with one function serves one bay.
@@ -244,6 +251,9 @@ class Reservation(Changing, Base):
             "starts_at < ends_at AND ends_at <= blocked_until", name="times"
         ),
         _one_of("status", "pending active completed cancelled missed expired"),
+        CheckConstraint(
+            "over_at IS NULL OR status NOT IN ('pending', 'active')", name="over_at"
+        ),
         # One car, one active booking.
         Index(
             "uq_reservation_active_vehicle",
@@ -272,6 +282,8 @@ class Reservation(Changing, Base):
     # The end plus the gap between bookings, saved per booking (ADR-012).
     blocked_until: Mapped[datetime]
     status: Mapped[str]
+    # Checked out, cancelled or saved as missed. Filled from slice 6 on.
+    over_at: Mapped[datetime | None]
 
 
 class CheckIn(Created, Base):
@@ -295,16 +307,33 @@ class CheckIn(Created, Base):
 
 
 class OccupancyEvent(Created, Base):
-    """The diary: a new row for every claim that a bay changed. Never updated."""
+    """The diary: a new row for every claim that a bay changed.
+
+    Only occurred_at may be put right later, when the server knows the sensor's start better.
+    """
 
     __tablename__ = "occupancy_event"
     __table_args__ = (
         _same_building("bay_id", "bay"),
         _same_building("device_id", "device"),
         # A bay's history in time order.
-        Index(None, "bay_id", "received_at"),
+        Index(None, "bay_id", "occurred_at"),
         Index(None, "device_id", "tenant_id"),
+        # The same message twice counts once.
+        Index(
+            "uq_occupancy_event_change",
+            *("device_id", "boot_id", "device_seq"),
+            unique=True,
+            postgresql_where=text("origin = 'change'"),
+        ),
         _one_of("source", "sensor camera manual reservation"),
+        _one_of("origin", "change heartbeat repair"),
+        # Without these the rule above could not recognise a double: empty is never equal to empty.
+        CheckConstraint(
+            "origin <> 'change' OR (device_id IS NOT NULL AND boot_id IS NOT NULL "
+            "AND device_seq IS NOT NULL AND device_ts IS NOT NULL)",
+            name="change_complete",
+        ),
     )
 
     id: Mapped[uuid.UUID] = _uuid_key()
@@ -316,11 +345,88 @@ class OccupancyEvent(Created, Base):
     # The MQTT message's seq.
     device_seq: Mapped[int | None] = mapped_column(BigInteger)
     actor_user_id: Mapped[str | None]
+    # The sensor's own clock, right or wrong.
     device_ts: Mapped[datetime | None]
     received_at: Mapped[datetime] = _now()
     payload: Mapped[dict[str, object]] = mapped_column(
         server_default=text("'{}'::jsonb")
     )
+    # When it really happened, on the server's clock.
+    occurred_at: Mapped[datetime] = _now()
+    # False when nobody knows since when: the first reading after a restart.
+    time_known: Mapped[bool] = mapped_column(server_default=text("true"))
+    # The number of the sensor's start, and its stopwatch: seconds since that start.
+    boot_id: Mapped[str | None]
+    uptime_s: Mapped[int | None] = mapped_column(BigInteger)
+    # Who said it: a change message, a heartbeat, or a heartbeat that replaces a lost message.
+    origin: Mapped[str | None]
+
+
+class DeviceMessage(Created, Base):
+    """Every heartbeat and status message, as it came."""
+
+    __tablename__ = "device_message"
+    __table_args__ = (
+        _same_building("device_id", "device"),
+        # Also the index for the link to device.
+        Index(None, "device_id", "received_at"),
+        _one_of("kind", "heartbeat status"),
+    )
+
+    id: Mapped[uuid.UUID] = _uuid_key()
+    tenant_id: Mapped[uuid.UUID]
+    device_id: Mapped[str]
+    kind: Mapped[str]
+    boot_id: Mapped[str]
+    # Is it a heartbeat that we may trust? (SPEC m1-04, section 4.2, item 1)
+    counts: Mapped[bool]
+    device_seq: Mapped[int | None] = mapped_column(BigInteger)
+    device_ts: Mapped[datetime]
+    # Empty in a Last Will: the broker sends it, and nobody knows when.
+    uptime_s: Mapped[int | None] = mapped_column(BigInteger)
+    received_at: Mapped[datetime] = _now()
+    payload: Mapped[dict[str, object]] = mapped_column(
+        server_default=text("'{}'::jsonb")
+    )
+
+
+class Alert(Changing, Base):
+    """What staff must look at, from the look that found it to the look that no longer did."""
+
+    __tablename__ = "alert"
+    __table_args__ = (
+        _same_building("bay_id", "bay"),
+        _same_building("reservation_id", "reservation"),
+        Index(None, "bay_id", "tenant_id"),
+        Index(None, "reservation_id", "tenant_id"),
+        # A restart or a second look may not open the same alert again.
+        Index(
+            "uq_alert_open",
+            *("bay_id", "kind", "reservation_id"),
+            unique=True,
+            postgresql_where=text("ended_at IS NULL"),
+        ),
+        _one_of("kind", "unverified wrong_bay overstay check_sensor booked_bay_closed"),
+        CheckConstraint("ended_at >= began_at", name="times"),
+    )
+
+    id: Mapped[uuid.UUID] = _uuid_key()
+    tenant_id: Mapped[uuid.UUID]
+    bay_id: Mapped[uuid.UUID]
+    kind: Mapped[str]
+    reservation_id: Mapped[uuid.UUID]
+    began_at: Mapped[datetime]
+    ended_at: Mapped[datetime | None]
+
+
+class ServerRun(Base):
+    """When the server was alive, so that the gaps can be counted (SPEC m1-04, M36)."""
+
+    __tablename__ = "server_run"
+
+    id: Mapped[uuid.UUID] = _uuid_key()
+    started_at: Mapped[datetime]
+    alive_at: Mapped[datetime]
 
 
 class BayState(Changing, Base):

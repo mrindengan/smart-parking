@@ -22,6 +22,14 @@ def test_sensor_words() -> None:
     )
 
 
+def test_an_empty_bay_of_which_nobody_knows_since_when() -> None:
+    facts = tell(["10:07 empty ?"])[-1].facts
+
+    assert facts.readings == (
+        Reading(at(10, 7), at(10, 7), occupied=False, time_known=False),
+    )
+
+
 def test_booking_words() -> None:
     story = [
         "08:00 book Ani 09:00 11:00",

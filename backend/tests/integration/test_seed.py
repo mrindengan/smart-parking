@@ -28,8 +28,8 @@ EXPECTED_ROWS = {
     "tenant": 1,
     "lot": 1,
     "bay": 4,
-    "device": 1,
-    "device_bay": 4,
+    "device": 2,
+    "device_bay": 8,
     "app_user": 4,
     "tenant_operator": 2,
     "vehicle": 2,
@@ -54,7 +54,8 @@ def test_s1_the_seed_fills_the_test_lot(engine: Engine) -> None:
     assert rows_per_table(engine) == EXPECTED_ROWS
     with engine.connect() as db:
         assert db.execute(select(Lot.name)).scalar_one() == "Bench"
-        assert db.execute(select(Device.id)).scalar_one() == "nd-0001"
+        devices = db.execute(select(Device.id).order_by(Device.id))
+        assert list(devices.scalars()) == ["nd-0001", "nd-0002"]
         channels = db.execute(
             select(DeviceBay.channel, Bay.label)
             .join(Bay, Bay.id == DeviceBay.bay_id)

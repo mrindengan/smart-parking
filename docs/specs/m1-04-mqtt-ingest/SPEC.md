@@ -1,6 +1,6 @@
 # SPEC: slice M1-04, Sensor messages in, the right sign out
 
-**Status:** approved by Matthew on 2 Jan 2027, not built yet. Two rounds of spec attack are worked in (21 and 12 findings, §13). Decisions D1 to D13: §12.
+**Status:** approved by Matthew on 2 Jan 2027; session 1 of 2 is built (§11). Two rounds of spec attack are worked in (21 and 12 findings, §13). Decisions D1 to D13: §12.
 **Sources:** `docs/milestone-1.md` §4 row 4, ADR-007, ADR-008, ADR-014, ADR-015, `docs/interfaces.md` part A, `docs/architecture.md` §4 to §6, SPEC m1-03 (§4, §11 items 1, 2, 3 and 14), SPEC m1-02 (§11 items 1 and 8), `docs/edge-cases.md` (EC-12, EC-19, EC-22), O-9.
 **Everything here is provisional (P-1).** §12 has a checkpoint and a signal for each decision.
 
@@ -402,6 +402,8 @@ Install exactly this: `uv add "paho-mqtt==2.2.0"`. Afterwards look at the change
 | 7 | the pretend sensor and the page, simple path | **Matthew clicks M40 and M41** |
 
 Session 1 ends with a "wip" commit and a line here that says where we stopped.
+
+**Stopped on 2 Jan 2027 after step 7:** steps 1 to 7 are done and Matthew clicked M40 and M41; until session 2 the time of a reading is its arrival (step 9), every heartbeat counts and repairs nothing (step 10), a stopped server or database turns no sign blue and a `boot` gets no answer (step 11), and a look reads the whole diary of the bay (step 12).
 
 **In between, a short fresh session:** the second look at migration 002 (P7).
 

@@ -1,6 +1,6 @@
 # Smart Parking v2 — Interface Contracts
 
-**Version:** 0.1 draft — 15 Nov 2026
+**Version:** 0.1 draft — 15 Nov 2026 · **2 Jan 2027:** part A for slice M1-04 (start number, stopwatch, `occ`, the topic `server`); no device exists yet, so `v` stays 1
 **Status:** In use; changes arrive by pull request (until 22 Dec 2026 this line said "For Matthew's review"). Source: ADR-008 (topics, tables, endpoints), ADR-005 (auth), ADR-007 (device behaviour), `requirements.md`. This file is the human-readable contract. The machine-readable REST contract is **`docs/openapi.yaml`**; when the two disagree, the YAML wins and this file is fixed.
 
 Three interfaces, three formats — each the industry default for its layer:
@@ -40,8 +40,8 @@ Three interfaces, three formats — each the industry default for its layer:
 ### A.1 Connection
 - Broker: EMQX Serverless, `mqtts://…:8883`, TLS 1.2+, server certificate verified against the CA bundle compiled into firmware.
 - Client id = `device_id`. Username = `device_id`. Password = device secret (shown once at provisioning, stored hashed server-side).
-- `clean_session = false`, keep-alive 30 s, QoS as per topic. Last Will: topic `…/status`, payload `{"v":1,"event":"lwt","ts":0}` so the server learns of an ungraceful disconnect immediately.
-- ACL (broker-side, ADR-005): a device may publish only under `lots/{lot}/devices/{device_id}/#` and subscribe only to `lots/{lot}/bays/+/state` and `lots/{lot}/devices/{device_id}/cmd`. The backend service credential may do everything under `lots/#`.
+- `clean_session = false`, keep-alive 30 s, QoS as per topic. Last Will: topic `…/status`, payload `{"v":1,"boot_id":"3f9a1c07","event":"lwt","ts":0}` so the server learns of an ungraceful disconnect immediately. It carries the start number of this start, but no `uptime_s`; it is saved and changes no sign.
+- ACL (broker-side, ADR-005): a device may publish only under `lots/{lot}/devices/{device_id}/#` and subscribe only to `lots/{lot}/bays/+/state`, `lots/{lot}/server` and `lots/{lot}/devices/{device_id}/cmd`. The backend service credential may do everything under `lots/#`.
 
 ### A.2 Topics
 
@@ -52,32 +52,54 @@ Three interfaces, three formats — each the industry default for its layer:
 | `lots/{lot}/devices/{dev}/status` | dev → srv | 1 | no | both roles |
 | `lots/{lot}/bays/{bay}/state` | srv → dev | 1 | **yes** | backend |
 | `lots/{lot}/devices/{dev}/cmd` | srv → dev | 1 | no | backend |
+| `lots/{lot}/server` | srv → dev | 0 | no | backend |
+
+`{lot}` and `{bay}` are ids, not labels such as "B2".
 
 ### A.3 Payloads
 
+The examples of `occupancy`, `heartbeat`, `status`, `state` and `server` are also test files, word for word (`backend/tests/contract/mqtt/`). With the longest values a status is 229 bytes and a heartbeat with 8 channels 200 (without the topic).
+
+**In every message of a device**
+- `boot_id`: the start number, text of 1 to 16 characters. Never the same for two starts of one device.
+- `uptime_s`: the device's stopwatch, in seconds since its start. It never goes back during one start.
+- `ts`: the device's own clock, Unix time, just as the device has it, right or wrong. The server works out the real time with `uptime_s` and only checks it with `ts` (SPEC m1-04 §4.2 item 3).
+
 **occupancy** — one message per *debounced change* per channel (never raw samples):
 ```json
-{ "v": 1, "ch": 2, "occupied": true, "dist_cm": 48, "ts": 1763197392, "seq": 1042 }
+{"v":1,"boot_id":"3f9a1c07","seq":1042,"ch":2,"occupied":true,"dist_cm":48,"ts":1763197392,"uptime_s":86400}
 ```
-- `ch` 0–7 channel index (hardware spec pin map); `dist_cm` integer, `-1` = no echo/timeout; `ts` device Unix time at the change; `seq` monotonically increasing per boot, lets the server detect gaps after an offline flush.
-- Buffered-then-flushed messages keep their original `ts` and `seq`; the server orders by `seq`, falls back to `received_at` if `ts` is more than 5 min off.
+- `ch` 0–7 channel index (hardware spec pin map); `dist_cm` integer, `-1` = no echo/timeout; `ts` and `uptime_s` are those of the moment of the change.
+- `seq` starts at 1 at every start and counts only change messages, so the server sees when one is missing. Device + `boot_id` + `seq` names one change: the same one twice counts once.
+- Messages that waited in the device while it was offline keep their own `ts`, `uptime_s` and `seq`.
+- What a channel sees first after a start is not a change: no message, only `occ` in the heartbeat.
 
-**heartbeat** — every 15 s:
+**heartbeat** — every 15 s, and at once after a start or a reconnect, **after** the saved messages:
 ```json
-{ "v": 1, "fw": "0.3.1", "role": "both", "uptime_s": 86400, "rssi": -61, "heap": 148000, "ip": "192.168.1.42", "ts": 1763197392 }
+{"v":1,"boot_id":"3f9a1c07","seq":1042,"occ":[0,1,0,0],"fw":"0.3.1","role":"both","uptime_s":86400,"rssi":-61,"heap":148000,"ip":"192.168.1.42","ts":1763197392}
 ```
+- `seq`: that of the last change message, 0 if there was none.
+- `occ`: what every channel sees now, one 0 (empty) or 1 (car) per channel, starting at channel 0. Empty (`[]`) for a device that is only a sign.
+- The first heartbeat goes out when every channel has been measured.
+- `role` ∈ `sensor | indicator | both`, the same words as in the REST API.
 
 **status** — on events:
 ```json
-{ "v": 1, "event": "boot", "detail": "reset_reason=power_on", "ts": 1763197392 }
+{"v":1,"boot_id":"3f9a1c07","event":"boot","detail":"reset_reason=power_on","ts":1763197392,"uptime_s":2}
 ```
-`role` in the heartbeat ∈ `sensor | indicator | both`, the same words as in the REST API. `event` ∈ `boot | reconnected | config_error | ota_result | lwt | sensor_fault | cmd_result`. `detail` free text ≤ 120 chars.
+`event` ∈ `boot | reconnected | config_error | ota_result | lwt | sensor_fault | cmd_result`. `detail` free text ≤ 120 chars.
 
 **state** (retained; one per bay; the only thing an indicator ever shows):
 ```json
-{ "v": 1, "state": "occupied_unverified", "since": 1763197392, "sv": 3 }
+{"v":1,"state":"occupied_unverified","since":1763197392,"sv":3}
 ```
 `state` ∈ the six ADR-008 states; `sv` = state version, increments on every change, so an indicator ignores an older retained message arriving after a newer live one.
+
+**server** — "I'm alive, and I can write": every 15 s, and as the answer to `boot` and `reconnected`:
+```json
+{"v":1,"ts":1763197392}
+```
+A sign first subscribes to `lots/{lot}/server`, and only then says `boot` or `reconnected`. Otherwise it misses the answer.
 
 **cmd**:
 ```json
@@ -90,6 +112,7 @@ Three interfaces, three formats — each the industry default for its layer:
 2. A device must tolerate any `state` value it does not know (show "unknown" pattern).
 3. Payloads stay under 256 bytes; no nested arrays — the ESP32 parses with a fixed ArduinoJson buffer.
 4. Backend treats a heartbeat older than 60 s as offline (FR-OCC-06); indicator treats 30 s without broker contact as unknown (FR-IND-03).
+5. An indicator shows a colour only when it heard the server in the last 60 s; otherwise "unknown" (blue). After that, or after switching on, only a new `server` message brings the colour back: a retained `state` can be old (SPEC m1-04, D10).
 
 ---
 

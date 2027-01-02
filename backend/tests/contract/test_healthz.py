@@ -17,6 +17,8 @@ from app.settings import Settings
 
 # Port 1: nothing listens there, so these tests need no Postgres and no backend/.env.
 NOTHING_ANSWERS = "postgresql+psycopg://postgres:x@127.0.0.1:1/smart_parking"
+# Otherwise the answer would depend on whether Mosquitto happens to run.
+NOBODY_LISTENS = 1
 # The 5000 makes Postgres wait until each connection has really ended.
 END_EVERY_OTHER_CONNECTION = (
     "SELECT pg_terminate_backend(pid, 5000) FROM pg_stat_activity "
@@ -27,14 +29,16 @@ END_EVERY_OTHER_CONNECTION = (
 
 @pytest.fixture
 def client() -> Iterator[TestClient]:
-    with TestClient(create_app(Settings(database_url=NOTHING_ANSWERS))) as client:
+    settings = Settings(database_url=NOTHING_ANSWERS, mqtt_port=NOBODY_LISTENS)
+    with TestClient(create_app(settings)) as client:
         yield client
 
 
 @pytest.fixture
 def client_with_database(database_url: URL) -> Iterator[TestClient]:
     address = database_url.render_as_string(hide_password=False)
-    with TestClient(create_app(Settings(database_url=address))) as client:
+    settings = Settings(database_url=address, mqtt_port=NOBODY_LISTENS)
+    with TestClient(create_app(settings)) as client:
         yield client
 
 
